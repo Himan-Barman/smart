@@ -436,13 +436,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   ): Promise<boolean> => {
     try {
       await operation;
-      await refresh();
-      toast.success(successMessage);
-      return true;
     } catch (error) {
       recoverMutation(error);
       return false;
     }
+    try {
+      await refresh();
+      toast.success(successMessage);
+    } catch {
+      toast.success(`${successMessage} Refresh the page to see the latest records.`);
+    }
+    return true;
   }, [recoverMutation]);
 
   const refreshSchedule = useCallback(async () => {
