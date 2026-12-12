@@ -5,7 +5,9 @@ import { env } from '../config/env.js';
 
 export const errorHandler = (err: unknown, _req: Request, res: Response, _next: NextFunction): void => {
   if (err instanceof ZodError) {
-    res.status(400).json({ message: 'Please check the submitted fields.', errors: err.flatten().fieldErrors });
+    const errors = err.flatten().fieldErrors;
+    const firstMessage = Object.values(errors).flat()[0];
+    res.status(400).json({ message: firstMessage ?? 'Please check the submitted fields.', errors });
     return;
   }
   if (err instanceof SyntaxError && 'status' in err && err.status === 400) {

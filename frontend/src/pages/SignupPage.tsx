@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import AuthSplitShell from '../components/AuthSplitShell';
 
-const EMAIL_DOMAIN = '@university.edu';
+const EMAIL_DOMAIN = '@technoindiaeducation.com';
 
 const SignupPage: React.FC = () => {
   const { startSignup, setAuthStep } = useAuth();
@@ -42,6 +42,10 @@ const SignupPage: React.FC = () => {
     const fullEmail = username.trim().toLowerCase().includes('@')
       ? username.trim().toLowerCase()
       : username.trim().toLowerCase() + EMAIL_DOMAIN;
+    if (!fullEmail.endsWith(EMAIL_DOMAIN)) {
+      setError(`Use your ${EMAIL_DOMAIN} email address.`);
+      return;
+    }
     setLoading(true);
     setTimeout(async () => {
       const r = await startSignup(fullEmail, identifier);

@@ -360,7 +360,7 @@ const AdminUploadPage: React.FC = () => {
             <form className="modal__form" onSubmit={handleManualAdd}>
               <div className="form-row">
                 <div className="form-group"><label>Full Name</label><input type="text" required value={manualForm.name} onChange={e => setManualForm(f => ({ ...f, name: e.target.value }))} /></div>
-                <div className="form-group"><label>Email</label><input type="email" required value={manualForm.email} onChange={e => setManualForm(f => ({ ...f, email: e.target.value }))} /></div>
+                <div className="form-group"><label>Institutional email</label><input type="email" required placeholder="name@technoindiaeducation.com" value={manualForm.email} onChange={e => setManualForm(f => ({ ...f, email: e.target.value }))} /></div>
               </div>
               <div className="form-row">
                 <div className="form-group"><label>Role</label><select value={manualForm.role} onChange={e => setManualForm(f => ({ ...f, role: e.target.value as UserRole }))}><option value="student">Student</option><option value="teacher">Teacher</option></select></div>

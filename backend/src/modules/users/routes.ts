@@ -8,6 +8,7 @@ import { prisma } from '../../lib/prisma.js';
 import { serializer } from '../../lib/serializers.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
 import { hashPassword } from '../../lib/password.js';
+import { institutionalEmailSchema } from '../../lib/institutional-email.js';
 
 export const userRouter = Router();
 
@@ -16,7 +17,7 @@ userRouter.use(requireAuth);
 const personSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  email: z.string().email(),
+  email: institutionalEmailSchema,
   role: z.enum(['student', 'teacher']),
   department: z.string().min(1),
   enrollmentNo: z.string().optional(),
@@ -266,7 +267,7 @@ userRouter.patch(
     const id = req.params.id;
     const updates = z.object({
       name: z.string().min(1).optional(),
-      email: z.string().email().optional(),
+      email: institutionalEmailSchema.optional(),
       department: z.string().min(1).optional(),
       semester: z.number().int().positive().optional(),
       course: z.string().optional(),

@@ -1,4 +1,6 @@
 import { Resend } from 'resend';
+import { env } from '../config/env.js';
+import { HttpError } from './errors.js';
 
 const resend = process.env.RESEND_API_KEY
   ? new Resend(process.env.RESEND_API_KEY)
@@ -144,6 +146,9 @@ function buildOtpEmailHtml(code: string, name: string): string {
  */
 export async function sendOtpEmail(to: string, code: string, name: string): Promise<void> {
   if (!resend) {
+    if (env.NODE_ENV === 'production') {
+      throw new HttpError(503, 'Verification email is temporarily unavailable. Please contact the administrator.');
+    }
     console.log(`[DEV] OTP for ${to}: ${code}`);
     return;
   }
@@ -157,6 +162,6 @@ export async function sendOtpEmail(to: string, code: string, name: string): Prom
 
   if (error) {
     console.error('[Email] Failed to send OTP:', error);
-    throw new Error('Failed to send verification email. Please try again.');
+    throw new HttpError(503, 'Verification email could not be sent. Please try again shortly.');
   }
 }

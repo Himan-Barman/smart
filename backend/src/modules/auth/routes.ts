@@ -13,6 +13,7 @@ import { serializer } from '../../lib/serializers.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { loginRateLimiter, refreshRateLimiter, signupRateLimiter } from '../../middleware/rate-limit.js';
 import { sendOtpEmail } from '../../lib/email.js';
+import { institutionalEmailSchema } from '../../lib/institutional-email.js';
 
 export const authRouter = Router();
 
@@ -22,23 +23,23 @@ const loginSchema = z.object({
 });
 
 const startSignupSchema = z.object({
-  email: z.string().email(),
+  email: institutionalEmailSchema,
   identifier: z.string().regex(/^\d{12}$/, 'University ID must be exactly 12 digits'),
 });
 
 const verifyOtpOnlySchema = z.object({
-  email: z.string().email(),
+  email: institutionalEmailSchema,
   code: z.string().regex(/^\d{6}$/),
 });
 
 const verifySignupSchema = z.object({
-  email: z.string().email(),
+  email: institutionalEmailSchema,
   code: z.string().regex(/^\d{6}$/),
   password: z.string().min(6),
 });
 
 const resendSchema = z.object({
-  email: z.string().email(),
+  email: institutionalEmailSchema,
 });
 
 const authUserSelect = {
