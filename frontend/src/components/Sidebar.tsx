@@ -150,7 +150,7 @@ const Sidebar: React.FC = () => {
     fees,
     assignments,
   } = useApp();
-  const { currentUser, logout, isDemoSession } = useAuth();
+  const { currentUser, logout } = useAuth();
 
   const [isMobile, setIsMobile] = useState(
     () => window.matchMedia("(max-width: 768px)").matches,
@@ -189,12 +189,9 @@ const Sidebar: React.FC = () => {
   const navItems = useMemo(
     () =>
       ALL_NAV_ITEMS.filter(
-        (item) =>
-          item.roles.includes(role) &&
-          (isDemoSession ||
-            !["academics", "fees", "admissions"].includes(item.id)),
+        (item) => item.roles.includes(role),
       ),
-    [role, isDemoSession],
+    [role],
   );
 
   // Keyboard shortcut: Ctrl+B / Cmd+B toggles desktop sidebar collapse

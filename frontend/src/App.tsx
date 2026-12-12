@@ -45,6 +45,7 @@ import './styles/usermanagement.css';
 import './styles/responsive.css';
 import './styles/sidebar.css';
 import './styles/mobile-polish.css';
+import './styles/macos.css';
 
 const pageAccess: Record<PageType, UserRole[]> = {
   dashboard: ['admin', 'teacher', 'student'],
