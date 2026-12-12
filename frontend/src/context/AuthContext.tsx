@@ -145,7 +145,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
       } catch {
         tokenStore.clear();
-        setAuthStep(window.location.hash === '#/apply' ? 'apply' : 'landing');
+        setAuthStep(window.location.hash.startsWith('#/apply') ? 'apply' : 'landing');
       }
     };
 

@@ -207,6 +207,25 @@ model AdmissionApplication {
   @@unique([email, program, intakeYear])
 }
 
+model CounsellingRequest {
+  id               String   @id @default(cuid())
+  reference        String   @unique
+  name             String
+  email            String
+  phone            String
+  program          String?
+  department       String?
+  question         String?
+  preferredContact String   @default("PHONE")
+  status           String   @default("NEW")
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email])
+}
+
 model AuditEvent {
   id        String   @id @default(cuid())
   actorId   String?

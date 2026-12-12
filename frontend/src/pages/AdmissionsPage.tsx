@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -7,7 +7,11 @@ import {
   UserCheck,
   XCircle,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { api } from '../api';
+import type { CounsellingRequest } from '../api/admissions';
 import { useApp, useBreadcrumbs, type NavTrailStep } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
 import type { AdmissionApplication } from '../types';
 import {
   Button,
@@ -22,10 +26,52 @@ import {
 
 const AdmissionsPage: React.FC = () => {
   const { admissions, updateAdmissionStatus } = useApp();
+  const { isDemoSession } = useAuth();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | AdmissionApplication['status']>('all');
   const [inspectTarget, setInspectTarget] = useState<AdmissionApplication | null>(null);
   const [rejectTarget, setRejectTarget] = useState<AdmissionApplication | null>(null);
+  const [counsellingRequests, setCounsellingRequests] = useState<CounsellingRequest[]>([]);
+  const [counsellingLoading, setCounsellingLoading] = useState(true);
+  const [counsellingError, setCounsellingError] = useState('');
+  const [counsellingTarget, setCounsellingTarget] = useState<CounsellingRequest | null>(null);
+  const [counsellingNotes, setCounsellingNotes] = useState('');
+  const [counsellingSaving, setCounsellingSaving] = useState(false);
+
+  useEffect(() => {
+    if (isDemoSession) {
+      setCounsellingLoading(false);
+      return;
+    }
+    let active = true;
+    api.admissions.counselling().then((items) => {
+      if (active) setCounsellingRequests(items);
+    }).catch((cause) => {
+      if (active) setCounsellingError(cause instanceof Error ? cause.message : 'Counselling requests could not be loaded.');
+    }).finally(() => {
+      if (active) setCounsellingLoading(false);
+    });
+    return () => { active = false; };
+  }, [isDemoSession]);
+
+  const openCounselling = (item: CounsellingRequest) => {
+    setCounsellingTarget(item);
+    setCounsellingNotes(item.notes ?? '');
+  };
+  const updateCounselling = async (status: CounsellingRequest['status']) => {
+    if (!counsellingTarget || counsellingSaving) return;
+    setCounsellingSaving(true);
+    try {
+      const updated = await api.admissions.updateCounselling(counsellingTarget.id, status, counsellingNotes.trim());
+      setCounsellingRequests((items) => items.map((item) => item.id === updated.id ? updated : item));
+      setCounsellingTarget(null);
+      toast.success('Counselling request updated');
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Could not update the request');
+    } finally {
+      setCounsellingSaving(false);
+    }
+  };
 
   useBreadcrumbs(
     (() => {
@@ -180,7 +226,7 @@ const AdmissionsPage: React.FC = () => {
       </div>
 
       <div className="dash__stats-grid">
-        <StatCard label="Total Applications" value={counts.total} meta="2027 Intake Cycle" icon={<FileSpreadsheet size={18} />} tone="primary" />
+        <StatCard label="Total Applications" value={counts.total} meta="All recorded intakes" icon={<FileSpreadsheet size={18} />} tone="primary" />
         <StatCard label="Pending Review" value={counts.pending} meta="Requires committee decision" icon={<Clock size={18} />} tone="amber" />
         <StatCard label="Approved" value={counts.approved} meta="Offers issued" icon={<UserCheck size={18} />} tone="success" />
         <StatCard label="Waitlisted" value={counts.waitlisted} meta="Round 2 allotment queue" icon={<CheckCircle2 size={18} />} tone="teal" />
@@ -215,6 +261,18 @@ const AdmissionsPage: React.FC = () => {
         pageSize={8}
         caption="University Admission Applications"
       />
+
+      <section className="admissions-counselling" aria-labelledby="admissions-counselling-title">
+        <div className="page__header">
+          <div><h2 id="admissions-counselling-title" className="page__title">Counselling requests</h2><p className="page__subtitle">Follow up with prospective students who asked for guidance.</p></div>
+          <span className="admissions-counselling__count">{counsellingRequests.filter((item) => item.status === 'new').length} new</span>
+        </div>
+        {isDemoSession ? <p className="admissions-counselling__state">Public counselling requests are available in the live administrator account.</p> : counsellingLoading ? <p className="admissions-counselling__state">Loading counselling requests…</p> : counsellingError ? <p className="admissions-counselling__state" role="alert">{counsellingError}</p> : counsellingRequests.length === 0 ? <p className="admissions-counselling__state">No counselling requests have been submitted yet.</p> : <div className="admissions-counselling__list">{counsellingRequests.map((item) => <article key={item.id} className="admissions-counselling__item"><div><div className="admissions-counselling__item-head"><strong>{item.name}</strong><StatusBadge variant={item.status === 'new' ? 'pending' : item.status === 'contacted' ? 'success' : 'neutral'} label={item.status.charAt(0).toUpperCase() + item.status.slice(1)} /></div><p>{item.program || 'Program not selected'} · {item.reference}</p><small>{new Date(item.createdAt).toLocaleDateString()}</small></div><Button size="sm" variant="outline" onClick={() => openCounselling(item)} leftIcon={<Eye size={14} />}>Review</Button></article>)}</div>}
+      </section>
+
+      <Modal open={Boolean(counsellingTarget)} onClose={() => setCounsellingTarget(null)} title={counsellingTarget ? `Counselling · ${counsellingTarget.reference}` : 'Counselling request'} footer={counsellingTarget ? <div className="admissions-counselling__modal-actions"><Button variant="outline" size="sm" disabled={counsellingSaving} onClick={() => setCounsellingTarget(null)}>Cancel</Button><Button variant="outline" size="sm" disabled={counsellingSaving} onClick={() => void updateCounselling('contacted')}>Mark contacted</Button><Button variant="primary" size="sm" disabled={counsellingSaving} onClick={() => void updateCounselling('closed')}>Close request</Button></div> : null}>
+        {counsellingTarget ? <div className="admissions-counselling__details"><div className="fee-receipt-box"><div className="fee-receipt-row"><span>Name</span><strong>{counsellingTarget.name}</strong></div><div className="fee-receipt-row"><span>Email</span><strong>{counsellingTarget.email}</strong></div><div className="fee-receipt-row"><span>Phone</span><strong>{counsellingTarget.phone}</strong></div><div className="fee-receipt-row"><span>Preferred contact</span><strong>{counsellingTarget.preferredContact}</strong></div><div className="fee-receipt-row"><span>Program</span><strong>{counsellingTarget.program || 'Still exploring'}</strong></div><div className="fee-receipt-row"><span>Question</span><strong>{counsellingTarget.question || 'No question supplied'}</strong></div></div><label className="admissions-counselling__notes">Follow up notes<textarea rows={3} maxLength={5000} value={counsellingNotes} onChange={(event) => setCounsellingNotes(event.target.value)} placeholder="Record your conversation or next step" /></label></div> : null}
+      </Modal>
 
       <Modal
         open={Boolean(inspectTarget)}

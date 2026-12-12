@@ -14,7 +14,9 @@ export default function AdmissionApplyPage() {
   const [error, setError] = useState('');
   const [reference, setReference] = useState('');
   const [form, setForm] = useState({
-    applicantName: '', email: '', phone: '', departmentId: '', entranceScore: '', boardPercent: '',
+    applicantName: '', email: '', phone: '',
+    departmentId: new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('program') ?? '',
+    entranceScore: '', boardPercent: '',
   });
 
   useEffect(() => {
@@ -69,9 +71,9 @@ export default function AdmissionApplyPage() {
 
       <main className="admission-apply__main">
         <div className="admission-apply__intro">
-          <span className="admission-apply__eyebrow">UNIVERSITY ADMISSIONS</span>
+          <span className="admission-apply__eyebrow">SMART CAMPUS PROJECT</span>
           <h1>Begin your application.</h1>
-          <p>Share your details and choose a program. The admissions team will review your application.</p>
+          <p>Share your details and choose a program for review in the Smart Campus academic project.</p>
         </div>
 
         <section className="admission-apply__card" aria-label="Admission application">
@@ -79,13 +81,14 @@ export default function AdmissionApplyPage() {
             <div className="admission-apply__success" role="status">
               <span className="admission-apply__success-icon"><CheckCircle2 size={26} /></span>
               <h2>Application received</h2>
-              <p>Save your reference number. Submission is not an admission offer; the university will review your details.</p>
+              <p>Save your reference number. This student project does not issue an official university admission offer. Confirm your application through the university's official channels.</p>
               <div className="admission-apply__reference"><small>Application reference</small><strong>{reference}</strong></div>
               <Button variant="primary" onClick={goHome} rightIcon={<ArrowRight size={15} />}>Return to campus home</Button>
             </div>
           ) : (
             <form className="admission-apply__form" onSubmit={submit}>
               <div className="admission-apply__form-head"><h2>Applicant details</h2><p>All fields are required.</p></div>
+              <p className="admission-apply__disclaimer">This form creates a project application record. It does not submit an official application to Techno India University. <a href="https://www.technoindiauniversity.ac.in/" target="_blank" rel="noopener noreferrer">Use the official university site for admission requirements ↗</a></p>
               {error ? <div className="admission-apply__error" role="alert">{error}</div> : null}
               <div className="admission-apply__grid">
                 <Input label="Full name" autoComplete="name" required maxLength={160} value={form.applicantName} onChange={(event) => setForm({ ...form, applicantName: event.target.value })} />
@@ -98,7 +101,7 @@ export default function AdmissionApplyPage() {
                 <Input label="Entrance score (%)" type="number" min={0} max={100} step="0.01" required value={form.entranceScore} onChange={(event) => setForm({ ...form, entranceScore: event.target.value })} />
                 <Input label="Qualifying exam percentage" type="number" min={0} max={100} step="0.01" required value={form.boardPercent} onChange={(event) => setForm({ ...form, boardPercent: event.target.value })} />
               </div>
-              <p className="admission-apply__note">Your information is used to review this application and contact you about admission.</p>
+              <p className="admission-apply__note">Your information is stored in this student project's admin review queue. This is not Techno India University's official admissions channel. <a href="https://www.technoindiauniversity.ac.in/" target="_blank" rel="noopener noreferrer">Visit the official university site ↗</a></p>
               <div className="admission-apply__actions">
                 <Button variant="outline" onClick={goHome}>Cancel</Button>
                 <Button type="submit" variant="primary" disabled={submitting || loadingPrograms || programs.length === 0} rightIcon={<ArrowRight size={15} />}>

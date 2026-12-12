@@ -110,7 +110,7 @@ const PageRenderer: React.FC = () => {
 
   if (dataLoading) return <LoadingState rows={6} />;
   if (dataError) return <ErrorState title="Campus records unavailable" description={dataError} onRetry={() => void refreshAppData()} />;
-  if (!isDemoSession && ['academics', 'fees', 'admissions'].includes(currentPage)) {
+  if (!isDemoSession && ['academics', 'fees'].includes(currentPage)) {
     return <EmptyState title="This service is not available yet" description="Your campus has not connected this service. Please contact the academic office for assistance." />;
   }
   return <ErrorBoundary key={currentPage}><Suspense fallback={<LoadingState rows={5} />}>{pages[currentPage]}</Suspense></ErrorBoundary>;

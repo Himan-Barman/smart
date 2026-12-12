@@ -2968,3 +2968,22 @@
     flex: 1 1 100%;
   }
 }
+.admissions-counselling { margin-top: 34px; }
+.admissions-counselling .page__header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.admissions-counselling__count { flex: none; padding: 7px 11px; border: 1px solid #cddfce; border-radius: 20px; background: #eef6ee; color: #2d6744; font-size: 12px; font-weight: 700; }
+.admissions-counselling__state { padding: 30px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); color: var(--color-text-secondary); font-size: 13px; }
+.admissions-counselling__list { display: grid; gap: 9px; }
+.admissions-counselling__item { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-width: 0; padding: 17px 20px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.admissions-counselling__item-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.admissions-counselling__item-head strong { font-size: 14px; }
+.admissions-counselling__item p { margin-top: 4px; color: var(--color-text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.admissions-counselling__item small { display: block; margin-top: 4px; color: var(--color-text-muted); font-size: 11px; }
+.admissions-counselling__details .fee-receipt-row strong { text-align: right; overflow-wrap: anywhere; }
+.admissions-counselling__notes { display: grid; gap: 8px; margin-top: 20px; color: var(--color-text-primary); font-size: 12px; font-weight: 700; }
+.admissions-counselling__notes textarea { width: 100%; padding: 11px; border: 1px solid var(--color-border-strong); border-radius: 9px; background: var(--color-surface); color: var(--color-text-primary); resize: vertical; font-size: 13px; font-weight: 400; }
+.admissions-counselling__modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 600px) {
+  .admissions-counselling__item { align-items: flex-start; }
+  .admissions-counselling__details .fee-receipt-row { align-items: flex-start; flex-direction: column; }
+  .admissions-counselling__details .fee-receipt-row strong { text-align: left; }
+}

@@ -60,11 +60,22 @@ try {
   assert.equal((await call('/academic/bootstrap', { actor: outsider, expected: 200 })).data.marks.length, 0);
 
   const programs = (await call('/admissions/programs', { expected: 200 })).data;
-  assert(programs.some((program) => program.id === cse.id));
+  const publicProgram = programs.find((program) => program.id === cse.id);
+  assert(publicProgram);
+  assert.equal(publicProgram.curriculum[0].subjects[0].name, 'Data Structures');
   const application = (await call('/admissions/apply', { method: 'POST', body: { applicantName: 'Smoke Applicant', email: `applicant-${unique}@example.com`, phone: '9876543210', departmentId: cse.id, entranceScore: 81, boardPercent: 79, category: 'Unspecified' }, expected: 201 })).data;
   assert(application.applicationNo);
   await call('/admissions', { actor: student, expected: 403 });
   assert((await call('/admissions', { actor: admin, expected: 200 })).data.some((item) => item.applicationNo === application.applicationNo));
+  const counselling = (await call('/admissions/counselling', { method: 'POST', body: { name: 'Smoke Enquirer', email: `enquirer-${unique}@example.com`, phone: '9876543210', departmentId: cse.id, question: 'Could you explain the application process?', preferredContact: 'email' }, expected: 201 })).data;
+  assert(counselling.reference);
+  await call('/admissions/counselling', { actor: student, expected: 403 });
+  const counsellingQueue = (await call('/admissions/counselling', { actor: admin, expected: 200 })).data;
+  const counsellingItem = counsellingQueue.find((item) => item.reference === counselling.reference);
+  assert.equal(counsellingItem.program, cse.course);
+  assert.equal(counsellingItem.preferredContact, 'email');
+  const contacted = (await call(`/admissions/counselling/${counsellingItem.id}`, { actor: admin, method: 'PATCH', body: { status: 'contacted', notes: 'Sent program information' }, expected: 200 })).data;
+  assert.equal(contacted.status, 'contacted');
 
   const invoice = (await call('/fees', { actor: admin, method: 'POST', body: { studentId: student.directoryId, term: `Smoke term ${unique}`, tuitionFee: 100, labFee: 10, examFee: 10, libraryFee: 0, dueDate: new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10) }, expected: 201 })).data;
   assert.equal(invoice.totalAmount, 120);

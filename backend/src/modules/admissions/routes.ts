@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import type { AdmissionApplication } from '@prisma/client';
+import type { AdmissionApplication, CounsellingRequest } from '@prisma/client';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { HttpError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
@@ -18,9 +18,30 @@ const mapApplication = (item: AdmissionApplication) => ({
   status: item.status.toLowerCase(), notes: item.notes ?? undefined,
 });
 
+const mapCounsellingRequest = (item: CounsellingRequest) => ({
+  id: item.id, reference: item.reference, name: item.name,
+  email: item.email, phone: item.phone, program: item.program,
+  department: item.department, question: item.question,
+  preferredContact: item.preferredContact.toLowerCase(),
+  status: item.status.toLowerCase(), notes: item.notes,
+  createdAt: item.createdAt.toISOString(),
+});
+
 admissionRouter.get('/programs', asyncHandler(async (_req, res) => {
-  const programs = await prisma.department.findMany({ select: { id: true, name: true, code: true, course: true }, orderBy: { name: 'asc' } });
-  res.json(programs.filter((item) => item.course.trim()).map((item) => ({ id: item.id, department: item.name, program: item.course, code: item.code })));
+  const programs = await prisma.department.findMany({
+    select: {
+      id: true, name: true, code: true, course: true, totalSemesters: true,
+      semesters: {
+        select: { semester: true, subjects: { select: { name: true, code: true, credits: true, type: true }, orderBy: { name: 'asc' } } },
+        orderBy: { semester: 'asc' },
+      },
+    },
+    orderBy: { name: 'asc' },
+  });
+  res.json(programs.filter((item) => item.course.trim()).map((item) => ({
+    id: item.id, department: item.name, program: item.course, code: item.code,
+    totalSemesters: item.totalSemesters, curriculum: item.semesters,
+  })));
 }));
 
 const applySchema = z.object({
@@ -51,7 +72,53 @@ admissionRouter.post('/apply', admissionRateLimiter, asyncHandler(async (req, re
   res.status(201).json({ applicationNo: created.applicationNo });
 }));
 
+const counsellingSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  email: z.email().max(254).transform((value) => value.trim().toLowerCase()),
+  phone: z.string().trim().regex(/^\+?[0-9][0-9\s-]{7,18}$/, 'Enter a valid contact number'),
+  departmentId: z.string().trim().optional(),
+  question: z.string().trim().max(1200).optional(),
+  preferredContact: z.enum(['phone', 'email']),
+});
+
+admissionRouter.post('/counselling', admissionRateLimiter, asyncHandler(async (req, res) => {
+  const input = counsellingSchema.parse(req.body);
+  const selectedProgram = input.departmentId
+    ? await prisma.department.findUnique({ where: { id: input.departmentId } })
+    : null;
+  if (input.departmentId && (!selectedProgram || !selectedProgram.course.trim())) {
+    throw new HttpError(400, 'Choose a current program');
+  }
+  const created = await prisma.counsellingRequest.create({ data: {
+    reference: `CNS-${new Date().getUTCFullYear()}-${randomBytes(4).toString('hex').toUpperCase()}`,
+    name: input.name, email: input.email, phone: input.phone,
+    program: selectedProgram?.course, department: selectedProgram?.name,
+    question: input.question || null,
+    preferredContact: input.preferredContact.toUpperCase(),
+  } });
+  res.status(201).json({ reference: created.reference });
+}));
+
 admissionRouter.use(requireAuth, requireRole('admin'));
+
+admissionRouter.get('/counselling', asyncHandler(async (_req, res) => {
+  const requests = await prisma.counsellingRequest.findMany({ orderBy: { createdAt: 'desc' } });
+  res.json(requests.map(mapCounsellingRequest));
+}));
+
+admissionRouter.patch('/counselling/:id', asyncHandler(async (req, res) => {
+  const input = z.object({
+    status: z.enum(['new', 'contacted', 'closed']),
+    notes: z.string().trim().max(5000).optional(),
+  }).parse(req.body);
+  const existing = await prisma.counsellingRequest.findUnique({ where: { id: req.params.id } });
+  if (!existing) throw new HttpError(404, 'Counselling request not found');
+  const updated = await prisma.counsellingRequest.update({
+    where: { id: existing.id },
+    data: { status: input.status.toUpperCase(), ...(input.notes !== undefined ? { notes: input.notes } : {}) },
+  });
+  res.json(mapCounsellingRequest(updated));
+}));
 
 admissionRouter.get('/', asyncHandler(async (_req, res) => {
   const applications = await prisma.admissionApplication.findMany({ orderBy: { appliedDate: 'desc' } });

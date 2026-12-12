@@ -1,192 +1,200 @@
-﻿import {
-  ArrowRight,
-  BookOpen,
-  CalendarDays,
-  GraduationCap,
-  QrCode,
-  ShieldCheck,
-  Users,
-} from "lucide-react";
-import { useAuth } from "../context/AuthContext";
-import { DEMO_ENABLED } from "../config/features";
-import campusImage from "../assets/landing-campus-hero.jpg";
-import CampusMark from "../components/CampusMark";
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, CheckCircle2,
+  ChevronDown, ClipboardList, GraduationCap, Mail, Menu, MessageCircle,
+  Search, Send, ShieldCheck, Sparkles, Users, X,
+} from 'lucide-react';
+import { api } from '../api';
+import type { AdmissionProgram } from '../api/admissions';
+import { useAuth } from '../context/AuthContext';
+import { DEMO_ENABLED } from '../config/features';
+import campusImage from '../assets/landing-campus-hero.jpg';
+import CampusMark from '../components/CampusMark';
+
+const steps = [
+  { number: '01', title: 'Explore your program', copy: 'Review current programs and any published semester subjects.' },
+  { number: '02', title: 'Apply online', copy: 'Share your details, program choice and reported academic scores.' },
+  { number: '03', title: 'Project review', copy: 'A Smart Campus administrator can review your project submission.' },
+  { number: '04', title: 'Official next steps', copy: 'Confirm requirements and complete any university process through official channels.' },
+];
 
 const services = [
-  {
-    Icon: CalendarDays,
-    title: "Your day, planned.",
-    copy: "Find your classes, rooms, and academic calendar in one place.",
-  },
-  {
-    Icon: QrCode,
-    title: "Every class counts.",
-    copy: "Check in to class and keep track of your attendance.",
-  },
-  {
-    Icon: BookOpen,
-    title: "Stay in the know.",
-    copy: "Follow department notices and the updates that matter to you.",
-  },
+  { Icon: CalendarDays, title: 'Timetable & classes', copy: 'A clear view of the academic week, class times and rooms.' },
+  { Icon: CheckCircle2, title: 'Attendance', copy: 'Students and faculty can follow attendance in their own workspace.' },
+  { Icon: BookOpen, title: 'Academic records', copy: 'Coursework, notices and academic information in one place.' },
+  { Icon: MessageCircle, title: 'Campus support', copy: 'Requests, feedback and campus communication stay connected.' },
+];
+
+const faqs = [
+  { question: 'Can I apply before I have a campus account?', answer: 'Yes. The project application form is public. For official university admission, follow the requirements on the Techno India University website. A campus account is activated only after university registration.' },
+  { question: 'Does submitting an application guarantee admission?', answer: 'No. A submission here creates a Smart Campus project record. It is not an official university application or admission offer.' },
+  { question: 'How do I choose a program?', answer: 'Browse the programs configured in Smart Campus and check the official university catalog for current courses, syllabus, eligibility and fees. You can also request counselling here.' },
+  { question: 'What should I do after submitting a form?', answer: 'Keep the reference number shown on screen. A Smart Campus administrator can use it to find your project submission. Confirm official admission steps directly with the university.' },
 ];
 
 export default function LandingPage() {
   const { setAuthStep, loginAsDemoRole } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [programs, setPrograms] = useState<AdmissionProgram[]>([]);
+  const [programLoading, setProgramLoading] = useState(true);
+  const [programError, setProgramError] = useState('');
+  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = useState('');
+  const [counselling, setCounselling] = useState({
+    name: '', email: '', phone: '', departmentId: '', question: '', preferredContact: 'phone' as 'phone' | 'email',
+  });
+  const [sending, setSending] = useState(false);
+  const [counsellingError, setCounsellingError] = useState('');
+  const [reference, setReference] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    api.admissions.programs().then((items) => {
+      if (!active) return;
+      setPrograms(items);
+      setSelectedId((current) => current || items[0]?.id || '');
+    }).catch(() => {
+      if (active) setProgramError('Programs are temporarily unavailable. Please try again later.');
+    }).finally(() => {
+      if (active) setProgramLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const visiblePrograms = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return programs.filter((item) =>
+      `${item.program} ${item.department} ${item.code}`.toLowerCase().includes(query),
+    );
+  }, [programs, search]);
+  const selectedProgram = programs.find((item) => item.id === selectedId) ?? programs[0];
+  const selectedSubjects = selectedProgram?.curriculum.flatMap((semester) =>
+    semester.subjects.map((subject) => ({ ...subject, semester: semester.semester })),
+  ) ?? [];
+
+  const apply = (programId?: string) => {
+    window.location.hash = programId ? `/apply?program=${encodeURIComponent(programId)}` : '/apply';
+    setAuthStep('apply');
+  };
+
+  const submitCounselling = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (sending) return;
+    setCounsellingError('');
+    setSending(true);
+    try {
+      const result = await api.admissions.requestCounselling({
+        name: counselling.name.trim(), email: counselling.email.trim().toLowerCase(),
+        phone: counselling.phone.trim(), departmentId: counselling.departmentId || undefined,
+        question: counselling.question.trim() || undefined, preferredContact: counselling.preferredContact,
+      });
+      setReference(result.reference);
+    } catch (cause) {
+      setCounsellingError(cause instanceof Error ? cause.message : 'Your request could not be sent. Please try again.');
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
     <div className="campus-home">
-      <a className="skip-link" href="#campus-main">
-        Skip to main content
-      </a>
+      <a className="skip-link" href="#campus-main">Skip to main content</a>
       <header className="campus-nav">
-        <a className="campus-brand" href="#" aria-label="Smart Campus home">
-          <span className="campus-brand__mark">
-            <CampusMark size={44} />
-          </span>
-          <span>
-            <strong>Smart Campus</strong>
-            <small>THE UNIVERSITY WORKSPACE</small>
-          </span>
+        <a className="campus-brand" href="#campus-main" aria-label="Smart Campus home" onClick={() => setMenuOpen(false)}>
+          <span className="campus-brand__mark"><CampusMark size={44} /></span>
+          <span><strong>Smart Campus</strong><small>TECHNO INDIA UNIVERSITY · KOLKATA</small></span>
         </a>
-        <nav aria-label="Main navigation">
-          <a href="#campus-services">Campus services</a>
-          <button
-            type="button"
-            className="campus-nav__activate"
-            onClick={() => setAuthStep("signup")}
-          >
-            Activate account
-          </button>
-          <button
-            type="button"
-            className="campus-button"
-            onClick={() => setAuthStep("login")}
-          >
-            Sign in <ArrowRight size={16} />
-          </button>
+        <button className="campus-nav__menu" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+          {menuOpen ? <X size={22} /> : <Menu size={22} />}
+        </button>
+        <nav className={menuOpen ? 'campus-nav__links campus-nav__links--open' : 'campus-nav__links'} aria-label="Main navigation">
+          <a href="#about" onClick={() => setMenuOpen(false)}>About</a>
+          <a href="#programs" onClick={() => setMenuOpen(false)}>Programs</a>
+          <a href="#admissions" onClick={() => setMenuOpen(false)}>Admissions</a>
+          <a href="#campus-life" onClick={() => setMenuOpen(false)}>Campus life</a>
+          <a href="#counselling" onClick={() => setMenuOpen(false)}>Counselling</a>
+          <button type="button" className="campus-nav__signin" onClick={() => { setMenuOpen(false); setAuthStep('login'); }}>Sign in</button>
+          <button type="button" className="campus-button" onClick={() => { setMenuOpen(false); apply(); }}>Apply online <ArrowUpRight size={16} /></button>
         </nav>
       </header>
+
       <main id="campus-main" tabIndex={-1}>
         <section className="campus-hero" aria-labelledby="campus-title">
           <div className="campus-hero__copy">
-            <span className="campus-eyebrow">
-              <span /> CONNECTED CAMPUS. CLEARER DAYS.
-            </span>
-            <h1 id="campus-title">
-              A little less admin.
-              <br />A lot more <em>learning.</em>
-            </h1>
-            <p>
-              Your timetable, attendance, and campus updates.
-              <br className="campus-desktop-break" /> One thoughtful space for
-              university life.
-            </p>
+            <span className="campus-eyebrow"><span /> TECHNO INDIA UNIVERSITY, WEST BENGAL</span>
+            <h1 id="campus-title">Learn with purpose.<br /><em>Belong from day one.</em></h1>
+            <p>Explore Techno India University, discover academic pathways, and find the support you need to make a confident choice.</p>
             <div className="campus-hero__actions">
-              <button
-                type="button"
-                className="campus-button campus-button--large"
-                onClick={() => setAuthStep("login")}
-              >
-                Enter your workspace <ArrowRight size={18} />
-              </button>
-              <button
-                type="button"
-                className="campus-text-link"
-                onClick={() => setAuthStep("signup")}
-              >
-                New here? Activate your account <ArrowRight size={15} />
-              </button>
-              <a className="campus-text-link" href="#/apply" onClick={() => setAuthStep("apply")}>
-                Applying to the university? Start an application <ArrowRight size={15} />
-              </a>
+              <button type="button" className="campus-button campus-button--large" onClick={() => apply()}>Apply for admission <ArrowRight size={18} /></button>
+              <a className="campus-button campus-button--outline" href="#programs">Explore programs <ArrowRight size={17} /></a>
             </div>
-            <div className="campus-hero__audience">
-              <Users size={17} />
-              <span>For students, faculty, and campus teams.</span>
-            </div>
+            <div className="campus-hero__note"><ShieldCheck size={16} /> Student project · Check official admission requirements before applying</div>
           </div>
           <div className="campus-hero__visual">
-            <img
-              src={campusImage}
-              alt="An illustration of a contemporary campus with students and collaborative learning spaces"
-              fetchPriority="high"
-              width="1536"
-              height="1024"
-            />
-            <div className="campus-hero__caption">
-              <span>SPACE TO LEARN. ROOM TO GROW.</span>
-              <strong>
-                Your campus.
-                <br />
-                Connected.
-              </strong>
-              <span className="campus-hero__caption-icon">
-                <GraduationCap size={24} />
-              </span>
+            <img src={campusImage} alt="Illustration representing students and a contemporary learning space" fetchPriority="high" width="1536" height="1024" />
+            <div className="campus-hero__caption"><span>DISCOVER YOUR PATH</span><strong>Ideas begin here.</strong><small>Illustrative campus imagery</small></div>
+          </div>
+        </section>
+
+        <section className="campus-intro" id="about" aria-labelledby="about-title">
+          <div className="campus-intro__lead"><span className="campus-eyebrow">ABOUT THE UNIVERSITY</span><h2 id="about-title">Learning in the heart of Kolkata.</h2></div>
+          <div className="campus-intro__body"><p>Techno India University, West Bengal is a private university in Salt Lake, Kolkata, established under the Techno India University, West Bengal Act, 2012. It is part of the Techno India Group.</p><p>The university's official catalog covers engineering, science, computer applications, management, architecture, pharmacy, humanities, law and commerce. Smart Campus is a student-built academic management project for this university.</p><a className="campus-inline-link" href="https://www.technoindiauniversity.ac.in/about-us.php" target="_blank" rel="noopener noreferrer">About the university on its official site <ArrowUpRight size={17} /></a></div>
+        </section>
+
+        <section className="campus-programs" id="programs" aria-labelledby="programs-title">
+          <div className="campus-section-heading"><div><span className="campus-eyebrow">EXPLORE WHAT YOU CAN STUDY</span><h2 id="programs-title">Find a program that fits your interests.</h2></div><p>Programs configured in Smart Campus appear below. <a href="https://www.technoindiauniversity.ac.in/" target="_blank" rel="noopener noreferrer">See the full official catalog ↗</a></p></div>
+          <div className="campus-programs__shell">
+            <div className="campus-programs__list">
+              <label className="campus-programs__search"><Search size={19} /><span className="sr-only">Search programs</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search programs or departments" /></label>
+              <div className="campus-programs__results" aria-live="polite">
+                {programLoading ? <p className="campus-programs__empty">Loading current programs…</p> : programError ? <p className="campus-programs__empty" role="alert">{programError}</p> : visiblePrograms.length === 0 ? <p className="campus-programs__empty">{programs.length === 0 ? 'No programs have been published yet.' : 'No programs match your search.'}</p> : visiblePrograms.map((item) => (
+                  <button type="button" className={`campus-program${item.id === selectedProgram?.id ? ' campus-program--active' : ''}`} key={item.id} onClick={() => setSelectedId(item.id)} aria-pressed={item.id === selectedProgram?.id}>
+                    <span className="campus-program__icon"><GraduationCap size={22} /></span><span className="campus-program__text"><strong>{item.program}</strong><small>{item.department}</small></span><ArrowRight size={18} />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="campus-programs__detail">
+              {selectedProgram ? <>
+                <span className="campus-eyebrow">PROGRAM OVERVIEW</span>
+                <h3>{selectedProgram.program}</h3>
+                <p className="campus-programs__department">{selectedProgram.department}</p>
+                <div className="campus-programs__facts"><span><ClipboardList size={17} /> {selectedSubjects.length ? `${selectedSubjects.length} subjects in this project` : 'Curriculum pending'}</span></div>
+                <div className="campus-programs__curriculum"><h4>What you may study</h4>{selectedSubjects.length ? <><p>Subjects entered in this project. Check the university syllabus for the current curriculum and duration.</p><div className="campus-programs__subjects">{selectedSubjects.slice(0, 6).map((subject) => <span key={`${subject.semester}-${subject.code}`}>{subject.name} <small>Sem {subject.semester}</small></span>)}</div>{selectedSubjects.length > 6 && <small className="campus-programs__more">And {selectedSubjects.length - 6} more listed subjects</small>}</> : <p>Detailed semester subjects have not been entered here. Check the official university catalog for the latest curriculum.</p>}</div>
+                <div className="campus-programs__actions"><button type="button" className="campus-button" onClick={() => apply(selectedProgram.id)}>Apply to this program <ArrowRight size={17} /></button><a href="#counselling" className="campus-inline-link" onClick={() => setCounselling((current) => ({ ...current, departmentId: selectedProgram.id }))}>Ask about this program</a></div>
+              </> : <div className="campus-programs__placeholder"><GraduationCap size={32} /><h3>Explore your options</h3><p>Current academic programs will appear here when they are published.</p><a href="#counselling" className="campus-inline-link">Ask for guidance <ArrowRight size={16} /></a></div>}
             </div>
           </div>
         </section>
-        <section
-          className="campus-services"
-          id="campus-services"
-          aria-labelledby="services-title"
-        >
-          <div className="campus-section-heading">
-            <div>
-              <span className="campus-eyebrow">MADE FOR YOUR EVERYDAY</span>
-              <h2 id="services-title">Everything you need to keep moving.</h2>
-            </div>
-            <p>Less searching. More time for what matters.</p>
-          </div>
-          <div className="campus-services__grid">
-            {services.map(({ Icon, title, copy }, index) => (
-              <article key={title} className="campus-service">
-                <div className="campus-service__top">
-                  <Icon size={23} strokeWidth={1.5} />
-                  <span>0{index + 1}</span>
-                </div>
-                <h3>{title}</h3>
-                <p>{copy}</p>
-              </article>
-            ))}
-          </div>
+
+        <section className="campus-official" aria-label="Official university information">
+          <div><span className="campus-eyebrow">VISIT THE UNIVERSITY</span><h2>Know the place behind the program.</h2><p>The university's Salt Lake campus and admissions office are at EM-4, Sector V, Kolkata, West Bengal 700091. For confirmed eligibility, fees and the full course list, use its official channels.</p></div>
+          <div className="campus-official__links"><a href="https://www.technoindiauniversity.ac.in/" target="_blank" rel="noopener noreferrer">Official university website <ArrowUpRight size={18} /></a><a href="https://www.technoindiauniversity.ac.in/contact.php" target="_blank" rel="noopener noreferrer">Official contact details <ArrowUpRight size={18} /></a><a href="tel:+919836544416">Admissions helpline: +91 98365 44416 <ArrowUpRight size={18} /></a></div>
         </section>
-        {DEMO_ENABLED && (
-          <section className="campus-preview" aria-labelledby="preview-title">
-            <div>
-              <span className="campus-eyebrow">TAKE A LOOK AROUND</span>
-              <h2 id="preview-title">A workspace for every role.</h2>
-              <p>Explore with sample data. No account needed.</p>
-            </div>
-            <div className="campus-preview__roles">
-              {(
-                [
-                  { role: "student", label: "Student", Icon: GraduationCap },
-                  { role: "teacher", label: "Faculty", Icon: BookOpen },
-                  { role: "admin", label: "Administrator", Icon: ShieldCheck },
-                ] as const
-              ).map(({ role, label, Icon }) => (
-                <button
-                  type="button"
-                  key={role}
-                  onClick={() => loginAsDemoRole(role)}
-                >
-                  <Icon size={19} />
-                  <span>{label}</span>
-                  <ArrowRight size={16} />
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
+
+        <section className="campus-admissions" id="admissions" aria-labelledby="admissions-title">
+          <div className="campus-admissions__intro"><span className="campus-eyebrow">ADMISSIONS, MADE CLEAR</span><h2 id="admissions-title">Four steps from interest to application.</h2><p>Explore programs, send an enquiry or project application here, and confirm official eligibility and admission steps with Techno India University.</p><button type="button" className="campus-button campus-button--large" onClick={() => apply()}>Start your application <ArrowRight size={18} /></button></div>
+          <ol className="campus-admissions__steps">{steps.map((step) => <li key={step.number}><span>{step.number}</span><div><h3>{step.title}</h3><p>{step.copy}</p></div></li>)}</ol>
+        </section>
+
+        <section className="campus-life" id="campus-life" aria-labelledby="life-title">
+          <div className="campus-section-heading"><div><span className="campus-eyebrow">AFTER YOU JOIN</span><h2 id="life-title">One place for the rhythm of campus life.</h2></div><p>A connected workspace for students, faculty and campus teams.</p></div>
+          <div className="campus-life__grid">{services.map(({ Icon, title, copy }) => <article className="campus-life__card" key={title}><span className="campus-life__icon"><Icon size={22} /></span><h3>{title}</h3><p>{copy}</p></article>)}</div>
+          <div className="campus-life__account"><div><Sparkles size={21} /><strong>Already part of the campus?</strong><span>Sign in or activate the account assigned by your university.</span></div><div><button type="button" className="campus-inline-link" onClick={() => setAuthStep('signup')}>Activate account <ArrowRight size={16} /></button><button type="button" className="campus-inline-link" onClick={() => setAuthStep('login')}>Sign in <ArrowRight size={16} /></button></div></div>
+        </section>
+
+        <section className="campus-counselling" id="counselling" aria-labelledby="counselling-title">
+          <div className="campus-counselling__intro"><span className="campus-eyebrow">NEED HELP DECIDING?</span><h2 id="counselling-title">Let’s talk about your next step.</h2><p>Tell the Smart Campus project team what you’re considering. Your request is saved in the administrator's review queue for follow up. For official university counselling, use the university contact details above.</p><div className="campus-counselling__points"><span><Check size={17} /> Ask about programs or the application process</span><span><Check size={17} /> Choose phone or email for follow up</span><span><Check size={17} /> Get a reference number when you submit</span></div></div>
+          <div className="campus-counselling__card">{reference ? <div className="campus-counselling__success" role="status"><span><CheckCircle2 size={31} /></span><h3>Request received</h3><p>Save this reference number for any follow up. A Smart Campus administrator can review your question.</p><strong>{reference}</strong><button type="button" className="campus-inline-link" onClick={() => { setReference(''); setCounselling({ name: '', email: '', phone: '', departmentId: '', question: '', preferredContact: 'phone' }); }}>Send another request <ArrowRight size={16} /></button></div> : <form onSubmit={submitCounselling}><div className="campus-counselling__form-title"><span><Mail size={21} /></span><div><h3>Request counselling</h3><p>Fields marked * are required.</p></div></div>{counsellingError && <div className="campus-counselling__error" role="alert">{counsellingError}</div>}<div className="campus-counselling__fields"><label>Full name *<input required minLength={2} maxLength={160} autoComplete="name" value={counselling.name} onChange={(event) => setCounselling({ ...counselling, name: event.target.value })} placeholder="Your full name" /></label><label>Email address *<input required type="email" autoComplete="email" maxLength={254} value={counselling.email} onChange={(event) => setCounselling({ ...counselling, email: event.target.value })} placeholder="you@example.com" /></label><label>Phone number *<input required type="tel" autoComplete="tel" value={counselling.phone} onChange={(event) => setCounselling({ ...counselling, phone: event.target.value })} placeholder="Your contact number" /></label><label>Program of interest<select value={counselling.departmentId} onChange={(event) => setCounselling({ ...counselling, departmentId: event.target.value })}><option value="">I'm still exploring</option>{programs.map((item) => <option key={item.id} value={item.id}>{item.program} · {item.department}</option>)}</select></label><label className="campus-counselling__wide">Your question<textarea rows={3} maxLength={1200} value={counselling.question} onChange={(event) => setCounselling({ ...counselling, question: event.target.value })} placeholder="What would you like to know?" /></label></div><fieldset><legend>Preferred way to contact you</legend><label><input type="radio" name="preferredContact" value="phone" checked={counselling.preferredContact === 'phone'} onChange={() => setCounselling({ ...counselling, preferredContact: 'phone' })} /> Phone</label><label><input type="radio" name="preferredContact" value="email" checked={counselling.preferredContact === 'email'} onChange={() => setCounselling({ ...counselling, preferredContact: 'email' })} /> Email</label></fieldset><p className="campus-counselling__privacy">We use these details for project follow up. For official counselling, contact the university directly.</p><button type="submit" className="campus-button campus-button--large" disabled={sending}>{sending ? 'Sending request…' : 'Send request'} <Send size={16} /></button></form>}</div>
+        </section>
+
+        <section className="campus-faq" id="faq" aria-labelledby="faq-title"><div className="campus-faq__heading"><span className="campus-eyebrow">GOOD TO KNOW</span><h2 id="faq-title">Questions before you begin?</h2><p>Here are the essentials for prospective applicants.</p></div><div className="campus-faq__items">{faqs.map((item) => <details key={item.question}><summary>{item.question}<ChevronDown size={18} /></summary><p>{item.answer}</p></details>)}</div></section>
+
+        {DEMO_ENABLED && <section className="campus-preview" aria-labelledby="preview-title"><div><span className="campus-eyebrow">EXPLORE THE WORKSPACE</span><h2 id="preview-title">See how each role works.</h2><p>Preview with sample data. No account needed.</p></div><div className="campus-preview__roles">{([{ role: 'student', label: 'Student', Icon: GraduationCap }, { role: 'teacher', label: 'Faculty', Icon: BookOpen }, { role: 'admin', label: 'Administrator', Icon: Users }] as const).map(({ role, label, Icon }) => <button key={role} type="button" onClick={() => loginAsDemoRole(role)}><Icon size={19} />{label}<ArrowRight size={16} /></button>)}</div></section>}
+
+        <section className="campus-final" aria-labelledby="final-title"><div><span className="campus-eyebrow">YOUR FUTURE STARTS WITH A FIRST STEP</span><h2 id="final-title">Ready to begin?</h2><p>Explore a program and send a project application, or ask a question before you decide.</p></div><div><button type="button" className="campus-button campus-button--light" onClick={() => apply()}>Apply online <ArrowRight size={17} /></button><a href="#counselling" className="campus-inline-link">Request counselling <ArrowRight size={17} /></a></div></section>
       </main>
-      <footer className="campus-footer">
-        <span>
-          <CampusMark size={25} />
-          <strong>Smart Campus</strong>
-        </span>
-        <p>A simpler way through your academic day.</p>
-        <small>© {new Date().getFullYear()} Smart Campus</small>
-      </footer>
+      <footer className="campus-footer"><div className="campus-footer__brand"><CampusMark size={32} /><div><strong>Smart Campus</strong><small>Student academic management project.</small></div></div><nav aria-label="Footer navigation"><a href="#about">About</a><a href="#programs">Programs</a><a href="#admissions">Admissions</a><a href="#counselling">Counselling</a><button type="button" onClick={() => setAuthStep('login')}>Portal sign in</button></nav><div className="campus-footer__bottom"><span>© {new Date().getFullYear()} Smart Campus</span><span>This project is not an official Techno India University admissions channel. <a href="https://www.technoindiauniversity.ac.in/" target="_blank" rel="noopener noreferrer">Verify with the university ↗</a></span></div></footer>
     </div>
   );
 }
