@@ -2,3 +2,7 @@
     encode zstd gzip
     reverse_proxy app:4000
 }
+
+www.{$APP_DOMAIN} {
+  redir https://{$APP_DOMAIN}{uri} permanent
+}
