@@ -116,9 +116,9 @@ const AdmissionsPage: React.FC = () => {
       sortValue: (row) => row.entranceScore,
       render: (row) => (
         <div>
-          <strong>Entrance: {row.entranceScore}%</strong>
+          <strong>Reported entrance score: {row.entranceScore}%</strong>
           <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-            12th Board: {row.boardPercent}%
+            Reported qualifying exam: {row.boardPercent}%
           </div>
         </div>
       ),
@@ -237,9 +237,8 @@ const AdmissionsPage: React.FC = () => {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  updateAdmissionStatus(inspectTarget.id, 'waitlisted');
-                  setInspectTarget(null);
+                onClick={async () => {
+                  if (await updateAdmissionStatus(inspectTarget.id, 'waitlisted')) setInspectTarget(null);
                 }}
               >
                 Waitlist
@@ -248,9 +247,8 @@ const AdmissionsPage: React.FC = () => {
                 variant="primary"
                 size="sm"
                 leftIcon={<CheckCircle2 size={14} />}
-                onClick={() => {
-                  updateAdmissionStatus(inspectTarget.id, 'approved');
-                  setInspectTarget(null);
+                onClick={async () => {
+                  if (await updateAdmissionStatus(inspectTarget.id, 'approved')) setInspectTarget(null);
                 }}
               >
                 Approve Admission
@@ -266,8 +264,8 @@ const AdmissionsPage: React.FC = () => {
             <div className="fee-receipt-row"><span>Phone</span><strong>{inspectTarget.phone}</strong></div>
             <div className="fee-receipt-row"><span>Program</span><strong>{inspectTarget.program} ({inspectTarget.department})</strong></div>
             <div className="fee-receipt-row"><span>Admission Category</span><strong>{inspectTarget.category}</strong></div>
-            <div className="fee-receipt-row"><span>Entrance Score</span><strong>{inspectTarget.entranceScore}%</strong></div>
-            <div className="fee-receipt-row"><span>12th Board Percentage</span><strong>{inspectTarget.boardPercent}%</strong></div>
+            <div className="fee-receipt-row"><span>Reported Entrance Score</span><strong>{inspectTarget.entranceScore}%</strong></div>
+            <div className="fee-receipt-row"><span>Reported Qualifying Exam</span><strong>{inspectTarget.boardPercent}%</strong></div>
             <div className="fee-receipt-row"><span>Reviewer Notes</span><strong>{inspectTarget.notes || 'None'}</strong></div>
           </div>
         ) : null}
@@ -276,9 +274,8 @@ const AdmissionsPage: React.FC = () => {
       <ConfirmDialog
         open={Boolean(rejectTarget)}
         onClose={() => setRejectTarget(null)}
-        onConfirm={() => {
-          if (rejectTarget) updateAdmissionStatus(rejectTarget.id, 'rejected');
-          setRejectTarget(null);
+        onConfirm={async () => {
+          if (rejectTarget && await updateAdmissionStatus(rejectTarget.id, 'rejected')) setRejectTarget(null);
         }}
         title="Reject Admission Application"
         description={

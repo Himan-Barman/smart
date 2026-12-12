@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { HttpError } from '../../lib/errors.js';
 import { mapper } from '../../lib/mappers.js';
+import { departmentsMatch } from '../../lib/department-matching.js';
 import { prisma } from '../../lib/prisma.js';
 import { serializer } from '../../lib/serializers.js';
 import { requireAuth } from '../../middleware/auth.js';
@@ -18,19 +19,17 @@ grievanceRouter.get(
     const role = req.auth!.role;
     const userId = req.auth!.userId;
 
-    const where =
-      role === 'student'
-        ? { submitterId: userId }
-        : role === 'teacher'
-          ? { OR: [{ assignedTo: 'TEACHER' }, { submitterId: userId }] }
-          : undefined;
-
-    const grievances = await prisma.grievance.findMany({
-      where,
+    const [grievances, departments] = await Promise.all([
+      prisma.grievance.findMany({
+      where: role === 'student' ? { submitterId: userId } : role === 'teacher' ? { OR: [{ assignedTo: 'TEACHER' }, { submitterId: userId }] } : undefined,
       orderBy: { date: 'desc' },
-    });
+      }),
+      prisma.department.findMany({ select: { name: true, code: true, course: true } }),
+    ]);
 
-    res.json(grievances.map((grievance) => serializer.grievance(grievance)));
+    res.json(grievances.filter((grievance) => role !== 'teacher' || grievance.submitterId === userId ||
+      departmentsMatch(departments, grievance.department, req.auth!.department))
+      .map((grievance) => serializer.grievance(grievance)));
   }),
 );
 
@@ -49,7 +48,7 @@ grievanceRouter.post(
   asyncHandler(async (req, res) => {
     const payload = createSchema.parse(req.body);
 
-    const submitter = await prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { name: true } });
+    const submitter = await prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { name: true, department: true } });
     if (!submitter) throw new HttpError(401, 'Account not found');
     const grievance = await prisma.grievance.create({
       data: {
@@ -59,7 +58,8 @@ grievanceRouter.post(
         priority: mapper.grievancePriorityFromClient(payload.priority),
         submittedBy: submitter.name,
         submitterRole: mapper.roleFromClient(req.auth!.role),
-        assignedTo: mapper.assignedToFromClient(payload.assignedTo),
+        department: submitter.department,
+        assignedTo: mapper.assignedToFromClient(payload.type === 'harassment' ? 'admin' : payload.assignedTo),
         submitterId: req.auth!.userId,
       },
     });
@@ -96,7 +96,8 @@ grievanceRouter.patch(
       throw new HttpError(404, 'Grievance not found');
     }
 
-    assertGrievanceUpdate(req.auth!, grievance, payload);
+    const departments = await prisma.department.findMany({ select: { name: true, code: true, course: true } });
+    assertGrievanceUpdate(req.auth!, grievance, payload, departments);
 
     const updated = await prisma.grievance.update({
       where: { id },

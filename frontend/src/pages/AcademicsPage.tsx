@@ -14,7 +14,6 @@ import {
 import { useApp, useBreadcrumbs } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import type { Assignment, ExamScheduleItem, StudentMarkRecord } from '../types';
-import { DEMO_ROSTER_STUDENTS } from '../data/umsInstitutionalData';
 import {
   Button,
   Card,
@@ -44,14 +43,32 @@ const AcademicsPage: React.FC = () => {
     addExamSchedule,
     updateExamStatus,
     marks,
+    academicRoster,
     upsertStudentMark,
     publishDepartmentMarks,
     departments,
+    schedule,
   } = useApp();
   const { currentUser } = useAuth();
 
   const role = currentUser?.role ?? 'student';
   const canTeach = role === 'teacher' || role === 'admin';
+  const availableDepartments = useMemo(() => {
+    if (role === 'admin') return departments;
+    const key = currentUser?.department.trim().toLowerCase() ?? '';
+    const matching = departments.filter((department) =>
+      [department.name, department.code, department.course, `${department.name} (${department.code})`]
+        .some((alias) => alias.toLowerCase() === key));
+    const facultyIds = [currentUser?.id, currentUser?.employeeId].filter(Boolean);
+    return matching.map((department) => ({
+      ...department,
+      semesters: department.semesters.map((semester) => ({
+        ...semester,
+        subjects: semester.subjects.filter((subject) => schedule.some((slot) =>
+          facultyIds.includes(slot.facultyId) && slot.semester === semester.semester && slot.courseCode === subject.code)),
+      })).filter((semester) => semester.subjects.length > 0),
+    })).filter((department) => department.semesters.length > 0);
+  }, [currentUser?.department, currentUser?.employeeId, currentUser?.id, departments, role, schedule]);
 
   const [activeTab, setActiveTab] = useState<'assignments' | 'exams' | 'results' | 'roster'>('assignments');
   const [search, setSearch] = useState('');
@@ -87,7 +104,7 @@ const AcademicsPage: React.FC = () => {
     semester: '4',
     title: '',
     description: '',
-    dueDate: '2026-12-12',
+    dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
     maxMarks: '25',
   });
 
@@ -112,7 +129,7 @@ const AcademicsPage: React.FC = () => {
     department: currentUser?.department || 'Computer Science',
     semester: '4',
     examType: 'End-Semester' as ExamScheduleItem['examType'],
-    date: '2026-12-16',
+    date: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
     startTime: '10:00',
     endTime: '13:00',
     room: 'Examination Hall A-101',
@@ -121,6 +138,48 @@ const AcademicsPage: React.FC = () => {
 
   // Inline mark edits
   const [markDrafts, setMarkDrafts] = useState<Record<string, { internal: number; external: number }>>({});
+  const [publishSelection, setPublishSelection] = useState('');
+  const draftGroups = useMemo(() => Array.from(new Map(marks.filter((mark) => mark.status === 'draft').map((mark) => {
+    const key = `${mark.courseCode}|${mark.department}|${mark.semester}`;
+    return [key, { key, courseCode: mark.courseCode, department: mark.department, semester: mark.semester }] as const;
+  })).values()), [marks]);
+  const selectedDraftGroup = draftGroups.find((group) => group.key === publishSelection) ?? draftGroups[0];
+
+  const initialCourse = () => {
+    const department = availableDepartments[0];
+    const semester = department?.semesters.find((item) => item.subjects.length > 0);
+    const subject = semester?.subjects[0];
+    return department && semester && subject
+      ? { department: department.name, semester: String(semester.semester), courseCode: subject.code, courseName: subject.name }
+      : null;
+  };
+
+  const updateCourseSelection = (departmentName: string, semesterValue?: string, subjectCode?: string) => {
+    const department = availableDepartments.find((item) => item.name === departmentName);
+    const semester = department?.semesters.find((item) => String(item.semester) === semesterValue && item.subjects.length > 0)
+      ?? department?.semesters.find((item) => item.subjects.length > 0);
+    const subject = semester?.subjects.find((item) => item.code === subjectCode) ?? semester?.subjects[0];
+    return { department: department?.name ?? '', semester: semester ? String(semester.semester) : '', courseCode: subject?.code ?? '', courseName: subject?.name ?? '' };
+  };
+
+  const openAssignmentForm = () => {
+    const course = initialCourse();
+    if (!course) return;
+    setAsgForm((previous) => ({ ...previous, ...course }));
+    setShowCreateAssignment(true);
+  };
+
+  const openExamForm = () => {
+    const course = initialCourse();
+    if (!course) return;
+    setExamForm((previous) => ({ ...previous, ...course }));
+    setShowExamModal(true);
+  };
+
+  const asgDepartment = availableDepartments.find((item) => item.name === asgForm.department);
+  const asgSemester = asgDepartment?.semesters.find((item) => String(item.semester) === asgForm.semester);
+  const examDepartment = availableDepartments.find((item) => item.name === examForm.department);
+  const examSemester = examDepartment?.semesters.find((item) => String(item.semester) === examForm.semester);
 
   const studentId = currentUser?.id ?? 'STU001';
   const enrollmentNo = currentUser?.enrollmentNo ?? 'CS2024001';
@@ -176,10 +235,10 @@ const AcademicsPage: React.FC = () => {
     return (studentRows.reduce((s, m) => s + m.gradePoints * m.credits, 0) / credits).toFixed(2);
   }, [enrollmentNo, marks, studentId]);
 
-  const handleCreateAssignment = (e: React.FormEvent) => {
+  const handleCreateAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!asgForm.title.trim()) return;
-    createAssignment({
+    const saved = await createAssignment({
       courseCode: asgForm.courseCode.trim().toUpperCase(),
       courseName: asgForm.courseName.trim(),
       department: asgForm.department,
@@ -191,29 +250,33 @@ const AcademicsPage: React.FC = () => {
       facultyName: currentUser?.name || 'Faculty',
       facultyId: currentUser?.id || 'TCH001',
     });
-    setAsgForm((prev) => ({ ...prev, title: '', description: '' }));
-    setShowCreateAssignment(false);
+    if (saved) {
+      setAsgForm((prev) => ({ ...prev, title: '', description: '' }));
+      setShowCreateAssignment(false);
+    }
   };
 
-  const handleSubmitWork = (e: React.FormEvent) => {
+  const handleSubmitWork = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!submitTarget || !submissionNote.trim()) return;
-    submitAssignment(submitTarget.id, submissionNote.trim());
-    setSubmitTarget(null);
-    setSubmissionNote('');
+    if (await submitAssignment(submitTarget.id, submissionNote.trim())) {
+      setSubmitTarget(null);
+      setSubmissionNote('');
+    }
   };
 
-  const handleSaveGrade = (e: React.FormEvent) => {
+  const handleSaveGrade = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!gradeTarget) return;
     const score = Math.min(gradeTarget.assignment.maxMarks, Math.max(0, Number(gradeTarget.marks) || 0));
-    gradeAssignment(gradeTarget.assignment.id, gradeTarget.studentId, score, gradeTarget.feedback.trim());
-    setGradeTarget(null);
+    if (await gradeAssignment(gradeTarget.assignment.id, gradeTarget.studentId, score, gradeTarget.feedback.trim())) {
+      setGradeTarget(null);
+    }
   };
 
-  const handleCreateExam = (e: React.FormEvent) => {
+  const handleCreateExam = async (e: React.FormEvent) => {
     e.preventDefault();
-    addExamSchedule({
+    const saved = await addExamSchedule({
       courseCode: examForm.courseCode.trim().toUpperCase(),
       courseName: examForm.courseName.trim(),
       department: examForm.department,
@@ -226,7 +289,7 @@ const AcademicsPage: React.FC = () => {
       invigilator: examForm.invigilator.trim(),
       status: 'scheduled',
     });
-    setShowExamModal(false);
+    if (saved) setShowExamModal(false);
   };
 
   const examColumns: TableColumn<ExamScheduleItem>[] = [
@@ -447,19 +510,21 @@ const AcademicsPage: React.FC = () => {
                 <Button
                   size="sm"
                   variant={draft ? 'primary' : 'outline'}
-                  onClick={() => {
+                  onClick={async () => {
                     const internalMarks = draft?.internal ?? row.internalMarks;
                     const externalMarks = draft?.external ?? row.externalMarks;
-                    upsertStudentMark(row.id, {
+                    const saved = await upsertStudentMark(row.id, {
                       internalMarks,
                       externalMarks,
                       status: 'published',
                     });
-                    setMarkDrafts((prev) => {
-                      const next = { ...prev };
-                      delete next[row.id];
-                      return next;
-                    });
+                    if (saved) {
+                      setMarkDrafts((prev) => {
+                        const next = { ...prev };
+                        delete next[row.id];
+                        return next;
+                      });
+                    }
                   }}
                 >
                   Save &amp; Publish
@@ -499,10 +564,10 @@ const AcademicsPage: React.FC = () => {
             </Button>
           ) : (
             <>
-              <Button variant="outline" leftIcon={<Plus size={15} />} onClick={() => setShowExamModal(true)}>
+              <Button variant="outline" leftIcon={<Plus size={15} />} onClick={openExamForm} disabled={availableDepartments.length === 0}>
                 Schedule Exam
               </Button>
-              <Button variant="primary" leftIcon={<Plus size={15} />} onClick={() => setShowCreateAssignment(true)}>
+              <Button variant="primary" leftIcon={<Plus size={15} />} onClick={openAssignmentForm} disabled={availableDepartments.length === 0}>
                 Create Assignment
               </Button>
             </>
@@ -728,9 +793,14 @@ const AcademicsPage: React.FC = () => {
               <p style={{ fontSize: '13.5px', color: 'var(--color-text-secondary)' }}>
                 Edit internal (max 30) and external (max 70) marks inline and save to publish student grades automatically.
               </p>
-              <Button variant="outline" size="sm" leftIcon={<CheckCircle2 size={14} />} onClick={() => publishDepartmentMarks('CS301')}>
-                Publish All CS301 Drafts
-              </Button>
+              {selectedDraftGroup ? <div className="ops-results-publish">
+                <Select aria-label="Choose course results to publish" value={selectedDraftGroup.key} onChange={(event) => setPublishSelection(event.target.value)}>
+                  {draftGroups.map((group) => <option key={group.key} value={group.key}>{group.courseCode} · {group.department} · Sem {group.semester}</option>)}
+                </Select>
+                <Button variant="outline" size="sm" leftIcon={<CheckCircle2 size={14} />} onClick={() => publishDepartmentMarks(selectedDraftGroup.courseCode, selectedDraftGroup.department, selectedDraftGroup.semester)}>
+                  Publish Drafts
+                </Button>
+              </div> : null}
             </div>
           ) : null}
           <DataTable
@@ -746,7 +816,7 @@ const AcademicsPage: React.FC = () => {
 
       {activeTab === 'roster' && canTeach ? (
         <DataTable
-          data={DEMO_ROSTER_STUDENTS.filter((s) => {
+          data={academicRoster.filter((s) => {
             const q = search.trim().toLowerCase();
             return (
               !q ||
@@ -803,19 +873,16 @@ const AcademicsPage: React.FC = () => {
       >
         <form onSubmit={handleCreateAssignment} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="form-row">
-            <Input
-              label="Course Code"
-              required
-              value={asgForm.courseCode}
-              onChange={(e) => setAsgForm({ ...asgForm, courseCode: e.target.value })}
-            />
-            <Input
-              label="Course Name"
-              required
-              value={asgForm.courseName}
-              onChange={(e) => setAsgForm({ ...asgForm, courseName: e.target.value })}
-            />
+            <Select label="Department" required value={asgForm.department} onChange={(event) => setAsgForm((previous) => ({ ...previous, ...updateCourseSelection(event.target.value) }))}>
+              {availableDepartments.map((department) => <option key={department.id} value={department.name}>{department.name}</option>)}
+            </Select>
+            <Select label="Semester" required value={asgForm.semester} onChange={(event) => setAsgForm((previous) => ({ ...previous, ...updateCourseSelection(previous.department, event.target.value) }))}>
+              {asgDepartment?.semesters.filter((semester) => semester.subjects.length > 0).map((semester) => <option key={semester.semester} value={semester.semester}>Semester {semester.semester}</option>)}
+            </Select>
           </div>
+          <Select label="Course in curriculum" required value={asgForm.courseCode} onChange={(event) => setAsgForm((previous) => ({ ...previous, ...updateCourseSelection(previous.department, previous.semester, event.target.value) }))}>
+            {asgSemester?.subjects.map((subject) => <option key={subject.id} value={subject.code}>{subject.code} · {subject.name}</option>)}
+          </Select>
           <Input
             label="Assignment Title"
             required
@@ -921,36 +988,26 @@ const AcademicsPage: React.FC = () => {
       >
         <form onSubmit={handleCreateExam} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="form-row">
-            <Input
-              label="Course Code"
-              required
-              value={examForm.courseCode}
-              onChange={(e) => setExamForm({ ...examForm, courseCode: e.target.value })}
-            />
-            <Input
-              label="Course Name"
-              required
-              value={examForm.courseName}
-              onChange={(e) => setExamForm({ ...examForm, courseName: e.target.value })}
-            />
-          </div>
-          <div className="form-row">
             <Select
               label="Department"
               value={examForm.department}
-              onChange={(e) => setExamForm({ ...examForm, department: e.target.value })}
+              onChange={(event) => setExamForm((previous) => ({ ...previous, ...updateCourseSelection(event.target.value) }))}
             >
-              {departments.map((d) => (
+              {availableDepartments.map((d) => (
                 <option key={d.id} value={d.name}>
                   {d.name}
                 </option>
               ))}
             </Select>
-            <Select
-              label="Examination Type"
-              value={examForm.examType}
-              onChange={(e) => setExamForm({ ...examForm, examType: e.target.value as ExamScheduleItem['examType'] })}
-            >
+            <Select label="Semester" required value={examForm.semester} onChange={(event) => setExamForm((previous) => ({ ...previous, ...updateCourseSelection(previous.department, event.target.value) }))}>
+              {examDepartment?.semesters.filter((semester) => semester.subjects.length > 0).map((semester) => <option key={semester.semester} value={semester.semester}>Semester {semester.semester}</option>)}
+            </Select>
+          </div>
+          <Select label="Course in curriculum" required value={examForm.courseCode} onChange={(event) => setExamForm((previous) => ({ ...previous, ...updateCourseSelection(previous.department, previous.semester, event.target.value) }))}>
+            {examSemester?.subjects.map((subject) => <option key={subject.id} value={subject.code}>{subject.code} · {subject.name}</option>)}
+          </Select>
+          <div className="form-row">
+            <Select label="Examination Type" value={examForm.examType} onChange={(e) => setExamForm({ ...examForm, examType: e.target.value as ExamScheduleItem['examType'] })}>
               <option value="Mid-Semester">Mid-Semester</option>
               <option value="End-Semester">End-Semester</option>
               <option value="Practical">Practical</option>

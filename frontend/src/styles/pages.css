@@ -2930,3 +2930,41 @@
     justify-content: center;
   }
 }
+.fee-payment-guidance {
+  display: inline-flex;
+  align-items: center;
+  max-width: 260px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.fee-student-summary {
+  padding: 11px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.ops-results-publish {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ops-results-publish .ui-field {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .ops-results-publish {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .ops-results-publish .ui-field {
+    flex: 1 1 100%;
+  }
+}

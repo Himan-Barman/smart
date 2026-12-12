@@ -16,6 +16,9 @@ import { scheduleApi } from './schedule';
 import { departmentsApi } from './departments';
 import { notificationsApi } from './notifications';
 import { calendarApi } from './calendar';
+import { academicApi } from './academic';
+import { feesApi } from './fees';
+import { admissionsApi } from './admissions';
 
 export const api = {
   auth: authApi,
@@ -33,4 +36,7 @@ export const api = {
   departments: departmentsApi,
   notifications: notificationsApi,
   calendar: calendarApi,
+  academic: academicApi,
+  fees: feesApi,
+  admissions: admissionsApi,
 };

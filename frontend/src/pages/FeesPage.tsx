@@ -16,7 +16,6 @@ import { useAuth } from '../context/AuthContext';
 import type { FeeRecord } from '../types';
 import {
   Button,
-  ConfirmDialog,
   DataTable,
   DatePicker,
   Input,
@@ -66,8 +65,8 @@ const STATUS_LABEL: Record<FeeRecord['status'], string> = {
 };
 
 const FeesPage: React.FC = () => {
-  const { fees, recordFeePayment, issueFeeRecord, departments } = useApp();
-  const { currentUser } = useAuth();
+  const { fees, recordFeePayment, issueFeeRecord } = useApp();
+  const { currentUser, registeredPersons, isDemoSession } = useAuth();
 
   const role = currentUser?.role ?? 'student';
   const isAdmin = role === 'admin';
@@ -77,6 +76,7 @@ const FeesPage: React.FC = () => {
   const [deptFilter, setDeptFilter] = useState('all');
   const [receiptTarget, setReceiptTarget] = useState<FeeRecord | null>(null);
   const [payConfirmTarget, setPayConfirmTarget] = useState<FeeRecord | null>(null);
+  const [paymentReference, setPaymentReference] = useState('');
   const [showIssueModal, setShowIssueModal] = useState(false);
 
   useBreadcrumbs(
@@ -125,19 +125,20 @@ const FeesPage: React.FC = () => {
   );
 
   const [issueForm, setIssueForm] = useState({
-    studentId: 'STU001',
-    studentName: 'Rahul Sharma',
-    enrollmentNo: 'CS2024001',
-    department: departments[0]?.name ?? 'Computer Science',
-    course: departments[0]?.course ?? 'B.Tech CSE',
-    semester: '4',
-    term: 'Spring 2027 Tuition & Lab Fee',
-    tuitionFee: '78000',
-    labFee: '8500',
-    examFee: '3500',
-    libraryFee: '2000',
-    dueDate: '2027-01-15',
+    studentId: '',
+    studentName: '',
+    enrollmentNo: '',
+    department: '',
+    course: '',
+    semester: '',
+    term: isDemoSession ? `${new Date().getFullYear()} Tuition & Lab Fee` : '',
+    tuitionFee: isDemoSession ? '78000' : '',
+    labFee: isDemoSession ? '8500' : '',
+    examFee: isDemoSession ? '3500' : '',
+    libraryFee: isDemoSession ? '2000' : '',
+    dueDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
   });
+  const eligibleStudents = useMemo(() => registeredPersons.filter((person) => person.role === 'student'), [registeredPersons]);
 
   const scopedFees = useMemo(() => {
     if (isAdmin) return fees;
@@ -194,8 +195,12 @@ const FeesPage: React.FC = () => {
     (Number(issueForm.examFee) || 0) +
     (Number(issueForm.libraryFee) || 0);
 
-  const handleIssueInvoice = (e: React.FormEvent) => {
+  const handleIssueInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!issueForm.studentId) {
+      toast.error('Choose a student from the university directory.');
+      return;
+    }
     if (computedIssueTotal <= 0) {
       toast.error('Invoice total amount must be greater than ₹0.');
       return;
@@ -204,7 +209,7 @@ const FeesPage: React.FC = () => {
     const labFee = Math.max(0, Number(issueForm.labFee) || 0);
     const examFee = Math.max(0, Number(issueForm.examFee) || 0);
     const libraryFee = Math.max(0, Number(issueForm.libraryFee) || 0);
-    issueFeeRecord({
+    const saved = await issueFeeRecord({
       studentId: issueForm.studentId.trim() || issueForm.enrollmentNo.trim(),
       studentName: issueForm.studentName.trim(),
       enrollmentNo: issueForm.enrollmentNo.trim(),
@@ -219,7 +224,7 @@ const FeesPage: React.FC = () => {
       totalAmount: tuitionFee + labFee + examFee + libraryFee,
       dueDate: issueForm.dueDate,
     });
-    setShowIssueModal(false);
+    if (saved) setShowIssueModal(false);
   };
 
   const handleExportCsv = () => {
@@ -347,9 +352,7 @@ const FeesPage: React.FC = () => {
               <Button size="sm" variant="outline" onClick={() => setReceiptTarget(row)}>
                 Breakdown
               </Button>
-              <Button size="sm" variant="primary" onClick={() => setPayConfirmTarget(row)}>
-                {isAdmin ? 'Settle' : 'Pay Now'}
-              </Button>
+              {isAdmin ? <Button size="sm" variant="primary" onClick={() => setPayConfirmTarget(row)}>Record Payment</Button> : null}
             </>
           )}
         </div>
@@ -388,14 +391,7 @@ const FeesPage: React.FC = () => {
                 </Button>
               </>
             ) : nextDueInvoice ? (
-              <Button
-                variant="primary"
-                size="md"
-                leftIcon={<CreditCard size={15} />}
-                onClick={() => setPayConfirmTarget(nextDueInvoice)}
-              >
-                Pay Due ({formatINR(nextDueInvoice.totalAmount - nextDueInvoice.paidAmount)})
-              </Button>
+              <span className="fee-payment-guidance">Payments are recorded by the campus accounts office.</span>
             ) : null}
           </div>
         </div>
@@ -511,7 +507,7 @@ const FeesPage: React.FC = () => {
             <Button variant="outline" leftIcon={<Printer size={14} />} onClick={() => window.print()}>
               Print
             </Button>
-            {receiptTarget && receiptTarget.status !== 'paid' ? (
+            {isAdmin && receiptTarget && receiptTarget.status !== 'paid' ? (
               <Button
                 variant="primary"
                 leftIcon={<CreditCard size={14} />}
@@ -521,7 +517,7 @@ const FeesPage: React.FC = () => {
                   setPayConfirmTarget(target);
                 }}
               >
-                {isAdmin ? `Settle ${formatINR(receiptBalanceDue)}` : `Pay ${formatINR(receiptBalanceDue)}`}
+                Record {formatINR(receiptBalanceDue)}
               </Button>
             ) : (
               <Button variant="primary" onClick={() => setReceiptTarget(null)}>
@@ -584,6 +580,7 @@ const FeesPage: React.FC = () => {
                 <span>Amount Paid</span>
                 <strong style={{ color: 'var(--color-success)' }}>{formatINR(receiptTarget.paidAmount)}</strong>
               </div>
+              {receiptTarget.paymentReference ? <div className="fee-receipt-row"><span>Payment Reference</span><strong>{receiptTarget.paymentReference}</strong></div> : null}
               {receiptBalanceDue > 0 ? (
                 <div className="fee-receipt-row">
                   <span>Balance Remaining</span>
@@ -595,24 +592,29 @@ const FeesPage: React.FC = () => {
         ) : null}
       </Modal>
 
-      <ConfirmDialog
+      <Modal
         open={Boolean(payConfirmTarget)}
-        onClose={() => setPayConfirmTarget(null)}
-        onConfirm={() => {
-          if (payConfirmTarget) {
-            recordFeePayment(payConfirmTarget.id);
-          }
-          setPayConfirmTarget(null);
-        }}
-        title={isAdmin ? 'Confirm Payment Settlement' : 'Confirm Tuition Fee Payment'}
-        description={
-          payConfirmTarget
-            ? `Settle ${formatINR(payConfirmTarget.totalAmount - payConfirmTarget.paidAmount)} for ${payConfirmTarget.term} (${payConfirmTarget.studentName}) and issue an official receipt?`
-            : ''
-        }
-        confirmLabel={isAdmin ? 'Mark as Paid' : 'Complete Payment'}
-        tone="primary"
-      />
+        onClose={() => { setPayConfirmTarget(null); setPaymentReference(''); }}
+        title="Record Verified Offline Payment"
+        subtitle={payConfirmTarget ? `${payConfirmTarget.studentName} · ${payConfirmTarget.term}` : undefined}
+        icon={<Receipt size={18} />}
+        size="sm"
+        footer={<>
+          <Button variant="outline" onClick={() => { setPayConfirmTarget(null); setPaymentReference(''); }}>Cancel</Button>
+          <Button variant="primary" disabled={paymentReference.trim().length < 4} onClick={async () => {
+            if (!payConfirmTarget) return;
+            if (await recordFeePayment(payConfirmTarget.id, paymentReference.trim())) {
+              setPayConfirmTarget(null);
+              setPaymentReference('');
+            }
+          }}>Record Payment</Button>
+        </>}
+      >
+        <div className="ui-form-stack">
+          <p>Confirm the accounts office has received {payConfirmTarget ? formatINR(payConfirmTarget.totalAmount - payConfirmTarget.paidAmount) : ''} before issuing a receipt.</p>
+          <Input label="Bank / cash receipt reference" required value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} placeholder="Enter a verified transaction reference" />
+        </div>
+      </Modal>
 
       <Modal
         open={showIssueModal}
@@ -623,65 +625,21 @@ const FeesPage: React.FC = () => {
         size="md"
       >
         <form onSubmit={handleIssueInvoice} className="ui-form-stack">
-          <div className="form-row">
-            <Input
-              label="Student Name"
-              required
-              value={issueForm.studentName}
-              onChange={(e) => setIssueForm({ ...issueForm, studentName: e.target.value })}
-            />
-            <Input
-              label="Enrollment No"
-              required
-              value={issueForm.enrollmentNo}
-              onChange={(e) => setIssueForm({ ...issueForm, enrollmentNo: e.target.value })}
-            />
-          </div>
+          <Select label="Student in university directory" required value={issueForm.studentId} onChange={(event) => {
+            const student = eligibleStudents.find((person) => person.id === event.target.value);
+            setIssueForm((previous) => ({ ...previous, studentId: student?.id ?? '', studentName: student?.name ?? '', enrollmentNo: student?.enrollmentNo ?? '', department: student?.department ?? '', course: student?.course ?? '', semester: student?.semester ? String(student.semester) : '' }));
+          }}>
+            <option value="">Choose a student</option>
+            {eligibleStudents.map((student) => <option key={student.id} value={student.id}>{student.name} · {student.enrollmentNo ?? student.id}</option>)}
+          </Select>
+          {issueForm.studentId ? <div className="fee-student-summary">{issueForm.department} · {issueForm.course} · Semester {issueForm.semester}</div> : null}
 
-          <div className="form-row">
-            <Select
-              label="Department"
-              value={issueForm.department}
-              onChange={(e) => {
-                const nextDept = departments.find((d) => d.name === e.target.value);
-                setIssueForm({
-                  ...issueForm,
-                  department: e.target.value,
-                  course: nextDept?.course ?? issueForm.course,
-                });
-              }}
-            >
-              {departments.map((d) => (
-                <option key={d.id} value={d.name}>
-                  {d.name}
-                </option>
-              ))}
-            </Select>
-            <Input
-              label="Program / Course"
-              required
-              value={issueForm.course}
-              onChange={(e) => setIssueForm({ ...issueForm, course: e.target.value })}
-            />
-          </div>
-
-          <div className="form-row">
-            <Input
-              label="Fee Term"
-              required
-              value={issueForm.term}
-              onChange={(e) => setIssueForm({ ...issueForm, term: e.target.value })}
-            />
-            <Input
-              label="Semester"
-              type="number"
-              min="1"
-              max="12"
-              required
-              value={issueForm.semester}
-              onChange={(e) => setIssueForm({ ...issueForm, semester: e.target.value })}
-            />
-          </div>
+          <Input
+            label="Fee Term"
+            required
+            value={issueForm.term}
+            onChange={(e) => setIssueForm({ ...issueForm, term: e.target.value })}
+          />
 
           <div className="form-row">
             <Input

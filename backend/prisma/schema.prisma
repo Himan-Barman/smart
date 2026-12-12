@@ -26,6 +26,8 @@ model RegisteredPerson {
   updatedAt    DateTime @updatedAt
 
   user User?
+  marks AcademicMark[]
+  feeInvoices FeeInvoice[]
 }
 
 model User {
@@ -55,6 +57,170 @@ model User {
   attendanceMarks     AttendanceRecord[]
   notifications       Notification[]
   sessions            AuthSession[]
+  authoredAssignments AcademicAssignment[] @relation("AssignmentFaculty")
+  assignmentSubmissions AcademicSubmission[]
+  auditEvents AuditEvent[]
+}
+
+model AcademicAssignment {
+  id          String   @id @default(cuid())
+  courseCode  String
+  courseName  String
+  department  String
+  semester    Int
+  title       String
+  description String
+  dueDate     DateTime
+  maxMarks    Int
+  facultyId   String
+  facultyName String
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  faculty     User @relation("AssignmentFaculty", fields: [facultyId], references: [id], onDelete: Restrict)
+  submissions AcademicSubmission[]
+
+  @@index([department, semester])
+  @@index([facultyId])
+  @@index([dueDate])
+}
+
+model AcademicSubmission {
+  id            String   @id @default(cuid())
+  assignmentId  String
+  studentId     String
+  studentName   String
+  enrollmentNo  String
+  submittedAt   DateTime @default(now())
+  submissionNote String
+  marksObtained Int?
+  feedback      String?
+  gradedAt      DateTime?
+
+  assignment AcademicAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student User @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId])
+}
+
+model AcademicExam {
+  id          String   @id @default(cuid())
+  courseCode  String
+  courseName  String
+  department  String
+  semester    Int
+  examType    String
+  date        DateTime
+  startTime   String
+  endTime     String
+  room        String
+  invigilator String
+  status      String   @default("SCHEDULED")
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([department, semester, date])
+  @@index([courseCode])
+  @@unique([courseCode, department, semester, examType, date])
+}
+
+model AcademicMark {
+  id            String   @id @default(cuid())
+  studentId     String
+  studentName   String
+  enrollmentNo  String
+  department    String
+  semester      Int
+  courseCode    String
+  courseName    String
+  credits       Int
+  internalMarks Int      @default(0)
+  externalMarks Int      @default(0)
+  totalMarks    Int      @default(0)
+  grade         String   @default("F")
+  gradePoints   Float    @default(0)
+  status        String   @default("DRAFT")
+  academicYear  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  student RegisteredPerson @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, courseCode, academicYear])
+  @@index([department, semester, academicYear])
+  @@index([studentId, status])
+}
+
+model FeeInvoice {
+  id           String   @id @default(cuid())
+  studentId    String
+  studentName  String
+  enrollmentNo String
+  department   String
+  course       String
+  semester     Int
+  term         String
+  tuitionFee   Int
+  labFee       Int
+  examFee      Int
+  libraryFee   Int
+  totalAmount  Int
+  paidAmount   Int      @default(0)
+  dueDate      DateTime
+  paidDate     DateTime?
+  receiptNo    String?  @unique
+  paymentReference String? @unique
+  status       String   @default("PENDING")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  student RegisteredPerson @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, term])
+  @@index([studentId, status])
+  @@index([department, dueDate])
+}
+
+model AdmissionApplication {
+  id            String   @id @default(cuid())
+  applicationNo String   @unique
+  applicantName String
+  email         String
+  phone         String
+  program       String
+  department    String
+  entranceScore Float
+  boardPercent  Float
+  appliedDate   DateTime @default(now())
+  category      String
+  intakeYear    Int
+  status        String   @default("PENDING")
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([status, appliedDate])
+  @@index([email])
+  @@unique([email, program, intakeYear])
+}
+
+model AuditEvent {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actorName String
+  actorRole String
+  action    String
+  module    String
+  severity  String
+  createdAt DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorId])
 }
 
 model AuthSession {
@@ -79,6 +245,7 @@ model OtpCode {
   id        String   @id @default(cuid())
   email     String
   code      String
+  attempts  Int      @default(0)
   expiresAt DateTime
   createdAt DateTime @default(now())
 
@@ -196,6 +363,7 @@ model Grievance {
   status        String   @default("SUBMITTED")
   submittedBy   String
   submitterRole String
+  department    String   @default("")
   assignedTo    String
   date          DateTime @default(now())
   resolution    String?

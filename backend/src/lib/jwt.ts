@@ -10,6 +10,7 @@ export type AccessTokenPayload = {
   sub: string;
   email: string;
   role: UserRole;
+  sessionId: string;
   type: 'access';
 };
 

@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { PrismaClient } from '@prisma/client';
+import { signAccessToken } from './dist/lib/jwt.js';
+
+const prisma = new PrismaClient();
+const base = 'http://127.0.0.1:4000/api/v1';
+const unique = randomUUID().slice(0, 8);
+
+const createUser = async (id, role, department, semester = null) => {
+  const email = `${id}@smoke.example`;
+  const directoryId = role === 'STUDENT' ? `${id}-directory` : null;
+  if (role === 'STUDENT') {
+    await prisma.registeredPerson.create({ data: { id: directoryId, name: id, email, role, department, semester, enrollmentNo: id, course: 'B.Tech CSE' } });
+  }
+  await prisma.user.create({ data: { id, name: id, email, role, department, semester, enrollmentNo: role === 'STUDENT' ? id : null, passwordHash: 'smoke-only', registeredPersonId: directoryId } });
+  const sessionId = randomUUID();
+  await prisma.authSession.create({ data: { id: sessionId, userId: id, refreshTokenHash: 'smoke-only', expiresAt: new Date(Date.now() + 3600_000) } });
+  return { id, directoryId, sessionId, token: signAccessToken({ sub: id, email, role: role.toLowerCase(), sessionId }) };
+};
+
+const call = async (path, { actor, method = 'GET', body, expected } = {}) => {
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', ...(actor ? { authorization: `Bearer ${actor.token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const result = await response.json();
+  if (expected !== undefined) assert.equal(response.status, expected, `${method} ${path}: ${JSON.stringify(result)}`);
+  return { status: response.status, data: result };
+};
+
+try {
+  const cse = await prisma.department.create({ data: { id: `smoke-cse-${unique}`, name: `Computer Science ${unique}`, code: `CS${unique}`, course: 'B.Tech CSE', totalSemesters: 8, hod: 'Smoke Faculty', semesters: { create: [{ semester: 4, subjects: { create: [{ code: 'CS301', name: 'Data Structures', credits: 4, type: 'CORE' }] } }] } } });
+  const ece = await prisma.department.create({ data: { id: `smoke-ece-${unique}`, name: `Electronics ${unique}`, code: `EC${unique}`, course: 'B.Tech ECE', totalSemesters: 8, hod: 'Smoke Faculty' } });
+  const admin = await createUser(`smoke-admin-${unique}`, 'ADMIN', 'Administration');
+  const teacher = await createUser(`smoke-teacher-${unique}`, 'TEACHER', cse.name);
+  const student = await createUser(`smoke-student-${unique}`, 'STUDENT', cse.name, 4);
+  const outsider = await createUser(`smoke-outsider-${unique}`, 'STUDENT', ece.name, 4);
+  await prisma.scheduleSlot.create({ data: { id: `smoke-slot-${unique}`, day: 'MONDAY', startTime: '09:00', endTime: '10:00', subject: 'Data Structures', courseCode: 'CS301', faculty: teacher.id, facultyId: teacher.id, room: 'A101', type: 'LECTURE', department: cse.name, semester: 4, course: cse.course } });
+
+  const assignmentInput = { courseCode: 'CS301', courseName: 'Data Structures', department: cse.name, semester: 4, title: 'Smoke assignment', description: 'Describe the solution.', dueDate: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10), maxMarks: 25 };
+  await call('/academic/assignments', { actor: student, method: 'POST', body: assignmentInput, expected: 403 });
+  const assignment = (await call('/academic/assignments', { actor: teacher, method: 'POST', body: assignmentInput, expected: 201 })).data;
+  const studentAcademic = (await call('/academic/bootstrap', { actor: student, expected: 200 })).data;
+  assert(studentAcademic.assignments.some((item) => item.id === assignment.id));
+  const outsiderAcademic = (await call('/academic/bootstrap', { actor: outsider, expected: 200 })).data;
+  assert(!outsiderAcademic.assignments.some((item) => item.id === assignment.id));
+  await call(`/academic/assignments/${assignment.id}/submissions`, { actor: student, method: 'POST', body: { note: 'Repository link' }, expected: 200 });
+  await call(`/academic/assignments/${assignment.id}/submissions/${student.id}/grade`, { actor: teacher, method: 'PATCH', body: { marks: 21, feedback: 'Good work' }, expected: 200 });
+
+  const examInput = { courseCode: 'CS301', courseName: 'Data Structures', department: cse.name, semester: 4, examType: 'End-Semester', date: new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10), startTime: '10:00', endTime: '12:00', room: 'A101', invigilator: teacher.id };
+  await call('/academic/exams', { actor: teacher, method: 'POST', body: examInput, expected: 201 });
+  const draft = (await call('/academic/bootstrap', { actor: teacher, expected: 200 })).data.marks.find((mark) => mark.studentId === student.directoryId && mark.courseCode === 'CS301');
+  assert(draft && draft.status === 'draft');
+  assert.equal((await call('/academic/bootstrap', { actor: student, expected: 200 })).data.marks.length, 0);
+  await call(`/academic/marks/${draft.id}`, { actor: teacher, method: 'PATCH', body: { internalMarks: 25, externalMarks: 60, status: 'draft' }, expected: 200 });
+  await call('/academic/marks/publish', { actor: teacher, method: 'POST', body: { courseCode: 'CS301', department: cse.name, semester: 4 }, expected: 200 });
+  assert.equal((await call('/academic/bootstrap', { actor: student, expected: 200 })).data.marks[0].grade, 'A+');
+  assert.equal((await call('/academic/bootstrap', { actor: outsider, expected: 200 })).data.marks.length, 0);
+
+  const programs = (await call('/admissions/programs', { expected: 200 })).data;
+  assert(programs.some((program) => program.id === cse.id));
+  const application = (await call('/admissions/apply', { method: 'POST', body: { applicantName: 'Smoke Applicant', email: `applicant-${unique}@example.com`, phone: '9876543210', departmentId: cse.id, entranceScore: 81, boardPercent: 79, category: 'Unspecified' }, expected: 201 })).data;
+  assert(application.applicationNo);
+  await call('/admissions', { actor: student, expected: 403 });
+  assert((await call('/admissions', { actor: admin, expected: 200 })).data.some((item) => item.applicationNo === application.applicationNo));
+
+  const invoice = (await call('/fees', { actor: admin, method: 'POST', body: { studentId: student.directoryId, term: `Smoke term ${unique}`, tuitionFee: 100, labFee: 10, examFee: 10, libraryFee: 0, dueDate: new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10) }, expected: 201 })).data;
+  assert.equal(invoice.totalAmount, 120);
+  assert((await call('/fees', { actor: student, expected: 200 })).data.some((item) => item.id === invoice.id));
+  assert(!(await call('/fees', { actor: outsider, expected: 200 })).data.some((item) => item.id === invoice.id));
+  await call(`/fees/${invoice.id}/settle`, { actor: student, method: 'POST', body: { paymentReference: `smoke-${unique}` }, expected: 403 });
+  assert((await call(`/fees/${invoice.id}/settle`, { actor: admin, method: 'POST', body: { paymentReference: `smoke-${unique}` }, expected: 200 })).data.receiptNo);
+
+  await call('/profile/me', { actor: student, method: 'PATCH', body: { email: 'unverified@example.com' }, expected: 403 });
+  await prisma.authSession.update({ where: { id: student.sessionId }, data: { revokedAt: new Date() } });
+  await call('/academic/bootstrap', { actor: student, expected: 401 });
+  console.log('Academic, admission, fee, and role smoke checks passed');
+} finally {
+  await prisma.$disconnect();
+}

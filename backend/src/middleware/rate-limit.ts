@@ -40,3 +40,9 @@ export const signupRateLimiter = createJsonRateLimiter({
   max: 20,
   clientMessage: 'Too many activation attempts. Please wait a few minutes and try again.',
 });
+
+export const admissionRateLimiter = createJsonRateLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 8,
+  clientMessage: 'Too many applications from this connection. Please try again later.',
+});

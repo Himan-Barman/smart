@@ -94,6 +94,9 @@ export default function LandingPage() {
               >
                 New here? Activate your account <ArrowRight size={15} />
               </button>
+              <a className="campus-text-link" href="#/apply" onClick={() => setAuthStep("apply")}>
+                Applying to the university? Start an application <ArrowRight size={15} />
+              </a>
             </div>
             <div className="campus-hero__audience">
               <Users size={17} />

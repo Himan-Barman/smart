@@ -33,7 +33,7 @@ export interface User {
   createdAt: string;
 }
 
-export type AuthStep = 'loading' | 'landing' | 'login' | 'signup' | 'otp' | 'password' | 'authenticated';
+export type AuthStep = 'loading' | 'landing' | 'apply' | 'login' | 'signup' | 'otp' | 'password' | 'authenticated';
 
 export interface Notice {
   id: string;
@@ -331,6 +331,7 @@ export interface FeeRecord {
   dueDate: string;
   paidDate?: string;
   receiptNo?: string;
+  paymentReference?: string;
   status: 'paid' | 'pending' | 'overdue' | 'partial';
 }
 

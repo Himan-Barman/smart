@@ -26,7 +26,7 @@ export const DEMO_USERS: Record<UserRole, User> = {
   admin: {
     id: 'ADMIN001',
     name: 'Dr. Arvind Mehta',
-    email: 'admin@university.edu',
+    email: 'admin@technoindiaeducation.com',
     role: 'admin',
     department: 'University Administration',
     employeeId: 'ADM2020001',
@@ -36,7 +36,7 @@ export const DEMO_USERS: Record<UserRole, User> = {
   teacher: {
     id: 'TCH001',
     name: 'Dr. Rajesh Kumar',
-    email: 'rajesh.k@university.edu',
+    email: 'rajesh.k@technoindiaeducation.com',
     role: 'teacher',
     department: 'Computer Science',
     employeeId: 'EMP001',
@@ -47,7 +47,7 @@ export const DEMO_USERS: Record<UserRole, User> = {
   student: {
     id: 'STU001',
     name: 'Rahul Sharma',
-    email: 'rahul@university.edu',
+    email: 'rahul@technoindiaeducation.com',
     role: 'student',
     department: 'Computer Science',
     enrollmentNo: 'CS2024001',
@@ -62,7 +62,7 @@ export const DEMO_REGISTERED_PERSONS: RegisteredPerson[] = [
   {
     id: 'STU001',
     name: 'Rahul Sharma',
-    email: 'rahul@university.edu',
+    email: 'rahul@technoindiaeducation.com',
     role: 'student',
     department: 'Computer Science',
     enrollmentNo: 'CS2024001',
@@ -75,7 +75,7 @@ export const DEMO_REGISTERED_PERSONS: RegisteredPerson[] = [
   {
     id: 'STU002',
     name: 'Priya Patel',
-    email: 'priya@university.edu',
+    email: 'priya@technoindiaeducation.com',
     role: 'student',
     department: 'Computer Science',
     enrollmentNo: 'CS2024002',
@@ -88,7 +88,7 @@ export const DEMO_REGISTERED_PERSONS: RegisteredPerson[] = [
   {
     id: 'STU003',
     name: 'Amit Kumar',
-    email: 'amit@university.edu',
+    email: 'amit@technoindiaeducation.com',
     role: 'student',
     department: 'Electronics',
     enrollmentNo: 'EC2024001',
@@ -101,7 +101,7 @@ export const DEMO_REGISTERED_PERSONS: RegisteredPerson[] = [
   {
     id: 'STU004',
     name: 'Neha Gupta',
-    email: 'neha@university.edu',
+    email: 'neha@technoindiaeducation.com',
     role: 'student',
     department: 'Mechanical',
     enrollmentNo: 'ME2024001',
@@ -114,7 +114,7 @@ export const DEMO_REGISTERED_PERSONS: RegisteredPerson[] = [
   {
     id: 'STU005',
     name: 'Ankit Singh',
-    email: 'ankit@university.edu',
+    email: 'ankit@technoindiaeducation.com',
     role: 'student',
     department: 'Computer Science',
     enrollmentNo: 'CS2024003',
@@ -127,7 +127,7 @@ export const DEMO_REGISTERED_PERSONS: RegisteredPerson[] = [
   {
     id: 'STU006',
     name: 'Sneha Chatterjee',
-    email: 'sneha.c@university.edu',
+    email: 'sneha.c@technoindiaeducation.com',
     role: 'student',
     department: 'Computer Science',
     enrollmentNo: 'CS2024004',
@@ -140,7 +140,7 @@ export const DEMO_REGISTERED_PERSONS: RegisteredPerson[] = [
   {
     id: 'TCH001',
     name: 'Dr. Rajesh Kumar',
-    email: 'rajesh.k@university.edu',
+    email: 'rajesh.k@technoindiaeducation.com',
     role: 'teacher',
     department: 'Computer Science',
     employeeId: 'EMP001',
@@ -152,7 +152,7 @@ export const DEMO_REGISTERED_PERSONS: RegisteredPerson[] = [
   {
     id: 'TCH002',
     name: 'Prof. Meena Iyer',
-    email: 'meena.i@university.edu',
+    email: 'meena.i@technoindiaeducation.com',
     role: 'teacher',
     department: 'Computer Science',
     employeeId: 'EMP002',
@@ -164,7 +164,7 @@ export const DEMO_REGISTERED_PERSONS: RegisteredPerson[] = [
   {
     id: 'TCH003',
     name: 'Dr. Sanjay Verma',
-    email: 'sanjay.v@university.edu',
+    email: 'sanjay.v@technoindiaeducation.com',
     role: 'teacher',
     department: 'Electronics',
     employeeId: 'EMP003',
@@ -599,6 +599,7 @@ export function buildDemoBootstrap(role: UserRole): BootstrapResponse {
     ],
     registeredPersons: role === 'admin' ? DEMO_REGISTERED_PERSONS : [],
     registeredUsers: role === 'admin' ? Object.values(DEMO_USERS) : [],
+    activities: role === 'admin' ? DEMO_ACTIVITIES : [],
   };
 }
 

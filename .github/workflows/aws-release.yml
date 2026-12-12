@@ -42,6 +42,8 @@ jobs:
           for i in $(seq 1 30); do if curl -fsS http://localhost:4000/ready; then break; fi; sleep 2; done
           curl -fsS http://localhost:4000/ready
           curl -fsS http://localhost:4000/ | grep -q '<!doctype html>'
+          docker cp backend/tests/smoke-academic.mjs smoke-app:/app/backend/smoke-academic.mjs
+          docker exec smoke-app node smoke-academic.mjs
       - name: Package tested image
         run: |
           docker save smart-campus:${{ github.sha }} | gzip -1 > smart-campus-image.tar.gz

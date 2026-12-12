@@ -23,9 +23,9 @@ profileRouter.get(
 );
 
 const updateSchema = z.object({
-  name: z.string().min(1).optional(),
+  name: z.string().trim().min(1).max(160).optional(),
   email: z.string().email().optional(),
-  phone: z.string().optional(),
+  phone: z.string().trim().max(40).optional(),
 });
 
 profileRouter.patch(
@@ -44,19 +44,19 @@ profileRouter.patch(
 
     const nextEmail = payload.email?.toLowerCase();
     if (nextEmail && nextEmail !== current.email) {
-      const existing = await prisma.user.findUnique({ where: { email: nextEmail } });
-      if (existing) {
-        throw new HttpError(409, 'Email already in use');
-      }
+      throw new HttpError(403, 'Institutional email changes must be verified by an administrator');
     }
 
-    const user = await prisma.user.update({
-      where: { id: req.auth!.userId },
-      data: {
-        ...(payload.name ? { name: payload.name } : {}),
-        ...(nextEmail ? { email: nextEmail } : {}),
-        ...(payload.phone !== undefined ? { phone: payload.phone } : {}),
-      },
+    const changes = {
+      ...(payload.name ? { name: payload.name } : {}),
+      ...(payload.phone !== undefined ? { phone: payload.phone } : {}),
+    };
+    const user = await prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({ where: { id: req.auth!.userId }, data: changes });
+      if (current.registeredPersonId) {
+        await tx.registeredPerson.update({ where: { id: current.registeredPersonId }, data: changes });
+      }
+      return updated;
     });
 
     res.json(serializer.user(user));

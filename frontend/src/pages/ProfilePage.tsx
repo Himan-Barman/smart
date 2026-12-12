@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp, useBreadcrumbs } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
-import { Mail, Phone, Building2, Hash, BookOpen, User as UserIcon, Shield, Briefcase, Edit2, Check, Star, Award, LogOut } from 'lucide-react';
+import { Mail, Phone, Building2, Hash, BookOpen, User as UserIcon, Shield, Briefcase, Edit2, Check, LogOut } from 'lucide-react';
 import { Button, Input } from '../components/ui';
 
 const ProfilePage: React.FC = () => {
@@ -19,7 +19,7 @@ const ProfilePage: React.FC = () => {
   const [sessionActionLoading, setSessionActionLoading] = useState(false);
   const [editData, setEditData] = useState({
     name: currentUser?.name || '',
-    phone: currentUser?.phone || '+1 (555) 000-0000',
+    phone: currentUser?.phone || '',
     email: currentUser?.email || ''
   });
 
@@ -45,7 +45,6 @@ const ProfilePage: React.FC = () => {
   const handleSave = async () => {
     await updateProfile({
       name: editData.name,
-      email: editData.email,
       phone: editData.phone,
     });
     setIsEditing(false);
@@ -101,25 +100,6 @@ const ProfilePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Teacher Rating Block */}
-          {currentUser.role === 'teacher' && (
-            <div className="profile-card" style={{ background: 'var(--surface-1)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--glass-border)', padding: '24px', boxShadow: 'var(--shadow-card)' }}>
-               <h4 style={{ fontSize: '16px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Award size={18} className="text-accent-orange" /> Student Ratings
-              </h4>
-              <div style={{ display: 'flex', alignItems: 'flex-end', gap: '12px', marginBottom: '8px' }}>
-                <span style={{ fontSize: '36px', fontWeight: '800', color: 'var(--text-primary)', lineHeight: 1 }}>4.8</span>
-                <div style={{ display: 'flex', color: 'var(--accent-orange)', marginBottom: '6px' }}>
-                  <Star fill="currentColor" size={18} />
-                  <Star fill="currentColor" size={18} />
-                  <Star fill="currentColor" size={18} />
-                  <Star fill="currentColor" size={18} />
-                  <Star size={18} /> {/* outline for half/empty */}
-                </div>
-              </div>
-              <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Based on 124 student reviews across 4 courses this semester.</p>
-            </div>
-          )}
         </div>
 
         {/* Right Column: Detailed Info */}
@@ -149,19 +129,11 @@ const ProfilePage: React.FC = () => {
 
             <div className="detail-group">
               <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Email Address</label>
-              {isEditing ? (
-                <Input
-                  type="email"
-                  value={editData.email}
-                  leftIcon={<Mail size={15} />}
-                  onChange={e => setEditData({ ...editData, email: e.target.value })}
-                />
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15px', color: 'var(--text-primary)', fontWeight: '500', background: 'var(--surface-2)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)' }}>
-                  <Mail size={16} style={{ color: 'var(--text-muted)' }} />
-                  {editData.email}
-                </div>
-              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15px', color: 'var(--text-primary)', fontWeight: '500', background: 'var(--surface-2)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)' }}>
+                <Mail size={16} style={{ color: 'var(--text-muted)' }} />
+                {editData.email}
+              </div>
+              {isEditing ? <small style={{ color: 'var(--color-text-muted)' }}>Contact an administrator to change your institutional email.</small> : null}
             </div>
 
             <div className="detail-group">

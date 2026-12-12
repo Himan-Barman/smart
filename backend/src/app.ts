@@ -13,6 +13,7 @@ import { errorHandler } from './middleware/error-handler.js';
 import { HttpError } from './lib/errors.js';
 import { apiRateLimiter } from './middleware/rate-limit.js';
 import { prisma } from './lib/prisma.js';
+import { auditSuccessfulMutation } from './middleware/audit.js';
 
 export const app = express();
 
@@ -66,7 +67,7 @@ app.get('/ready', async (_req, res) => {
   }
 });
 
-app.use('/api/v1', apiRouter);
+app.use('/api/v1', auditSuccessfulMutation, apiRouter);
 
 if (env.SERVE_FRONTEND) {
   const frontendDistPath = resolveFrontendDistPath();

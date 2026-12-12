@@ -11,6 +11,7 @@ import toast from 'react-hot-toast';
 import type {
   AdmissionApplication,
   Assignment,
+  AttendanceRosterStudent,
   AttendanceSession,
   AttendanceStartPayload,
   Booking,
@@ -40,6 +41,7 @@ import {
   DEMO_ACTIVITIES,
   DEMO_ADMISSIONS,
   DEMO_ASSIGNMENTS,
+  DEMO_ROSTER_STUDENTS,
   DEMO_ATTENDANCE_SESSIONS,
   DEMO_EXAMS,
   DEMO_FEES,
@@ -47,13 +49,14 @@ import {
 } from '../data/umsInstitutionalData';
 
 const OPS_STORAGE_KEY = 'ums-demo-academic-ops-v2';
-const emptyOpsStore = (): AcademicOpsStore => ({ assignments: [], exams: [], marks: [], fees: [], admissions: [], activities: [] });
+const emptyOpsStore = (): AcademicOpsStore => ({ assignments: [], exams: [], marks: [], roster: [], fees: [], admissions: [], activities: [] });
 const PAGE_STORAGE_KEY = 'smart-campus-current-page';
 
 interface AcademicOpsStore {
   assignments: Assignment[];
   exams: ExamScheduleItem[];
   marks: StudentMarkRecord[];
+  roster: AttendanceRosterStudent[];
   fees: FeeRecord[];
   admissions: AdmissionApplication[];
   activities: SystemActivity[];
@@ -63,6 +66,7 @@ const defaultOpsStore = (): AcademicOpsStore => ({
   assignments: DEMO_ASSIGNMENTS,
   exams: DEMO_EXAMS,
   marks: DEMO_MARKS,
+  roster: DEMO_ROSTER_STUDENTS,
   fees: DEMO_FEES,
   admissions: DEMO_ADMISSIONS,
   activities: DEMO_ACTIVITIES,
@@ -77,6 +81,7 @@ const loadOpsStore = (): AcademicOpsStore => {
       assignments: parsed.assignments ?? DEMO_ASSIGNMENTS,
       exams: parsed.exams ?? DEMO_EXAMS,
       marks: parsed.marks ?? DEMO_MARKS,
+      roster: parsed.roster ?? DEMO_ROSTER_STUDENTS,
       fees: parsed.fees ?? DEMO_FEES,
       admissions: parsed.admissions ?? DEMO_ADMISSIONS,
       activities: parsed.activities ?? DEMO_ACTIVITIES,
@@ -162,27 +167,28 @@ interface AppState {
 
   // Institutional Academic Operations
   assignments: Assignment[];
-  createAssignment: (payload: Omit<Assignment, 'id' | 'submissions' | 'status'>) => void;
-  submitAssignment: (assignmentId: string, note: string) => void;
-  gradeAssignment: (assignmentId: string, studentId: string, marks: number, feedback: string) => void;
+  createAssignment: (payload: Omit<Assignment, 'id' | 'submissions' | 'status'>) => Promise<boolean>;
+  submitAssignment: (assignmentId: string, note: string) => Promise<boolean>;
+  gradeAssignment: (assignmentId: string, studentId: string, marks: number, feedback: string) => Promise<boolean>;
 
   exams: ExamScheduleItem[];
-  addExamSchedule: (payload: Omit<ExamScheduleItem, 'id'>) => void;
-  updateExamStatus: (id: string, status: ExamScheduleItem['status']) => void;
+  addExamSchedule: (payload: Omit<ExamScheduleItem, 'id'>) => Promise<boolean>;
+  updateExamStatus: (id: string, status: ExamScheduleItem['status']) => Promise<boolean>;
 
   marks: StudentMarkRecord[];
+  academicRoster: AttendanceRosterStudent[];
   upsertStudentMark: (
     recordId: string,
     updates: { internalMarks: number; externalMarks: number; status?: 'published' | 'draft' },
-  ) => void;
-  publishDepartmentMarks: (courseCode: string) => void;
+  ) => Promise<boolean>;
+  publishDepartmentMarks: (courseCode: string, department: string, semester: number) => Promise<boolean>;
 
   fees: FeeRecord[];
-  recordFeePayment: (feeId: string) => void;
-  issueFeeRecord: (payload: Omit<FeeRecord, 'id' | 'paidAmount' | 'status' | 'receiptNo' | 'paidDate'>) => void;
+  recordFeePayment: (feeId: string, paymentReference: string) => Promise<boolean>;
+  issueFeeRecord: (payload: Omit<FeeRecord, 'id' | 'paidAmount' | 'status' | 'receiptNo' | 'paidDate'>) => Promise<boolean>;
 
   admissions: AdmissionApplication[];
-  updateAdmissionStatus: (id: string, status: AdmissionApplication['status'], notes?: string) => void;
+  updateAdmissionStatus: (id: string, status: AdmissionApplication['status'], notes?: string) => Promise<boolean>;
 
   activities: SystemActivity[];
   logActivity: (action: string, module: string, severity?: SystemActivity['severity']) => void;
@@ -385,8 +391,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
 
     try {
-      const data = await api.app.bootstrap();
+      const [data, academic, fees, admissions] = await Promise.all([
+        api.app.bootstrap(),
+        api.academic.bootstrap(),
+        api.fees.list(),
+        role === 'admin' ? api.admissions.list() : Promise.resolve([]),
+      ]);
       applyBootstrapData(data);
+      setOpsStore((previous) => ({ ...previous, assignments: academic.assignments, exams: academic.exams, marks: academic.marks, roster: academic.roster, fees, admissions, activities: data.activities }));
     } catch {
       setDataError('We could not load your campus records. Check your connection and try again.');
     } finally {
@@ -398,6 +410,40 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     toast.error(error instanceof Error ? error.message : 'The change could not be saved. Please try again.');
     void refreshAppData();
   }, [refreshAppData]);
+
+  const refreshAcademicData = useCallback(async () => {
+    if (isDemoSession) return;
+    const academic = await api.academic.bootstrap();
+    setOpsStore((previous) => ({ ...previous, assignments: academic.assignments, exams: academic.exams, marks: academic.marks, roster: academic.roster }));
+  }, [isDemoSession]);
+
+  const refreshFeeData = useCallback(async () => {
+    if (isDemoSession) return;
+    const fees = await api.fees.list();
+    setOpsStore((previous) => ({ ...previous, fees }));
+  }, [isDemoSession]);
+
+  const refreshAdmissionData = useCallback(async () => {
+    if (isDemoSession) return;
+    const admissions = await api.admissions.list();
+    setOpsStore((previous) => ({ ...previous, admissions }));
+  }, [isDemoSession]);
+
+  const commitAndRefresh = useCallback(async (
+    operation: Promise<unknown>,
+    refresh: () => Promise<void>,
+    successMessage: string,
+  ): Promise<boolean> => {
+    try {
+      await operation;
+      await refresh();
+      toast.success(successMessage);
+      return true;
+    } catch (error) {
+      recoverMutation(error);
+      return false;
+    }
+  }, [recoverMutation]);
 
   const refreshSchedule = useCallback(async () => {
     if (isDemoSession) return;
@@ -1087,8 +1133,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   // ── Academic Operations Actions ─────────────────────────────────────────
   const createAssignment = useCallback(
-    (payload: Omit<Assignment, 'id' | 'submissions' | 'status'>) => {
-      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+    async (payload: Omit<Assignment, 'id' | 'submissions' | 'status'>): Promise<boolean> => {
+      if (!isDemoSession) {
+        return commitAndRefresh(api.academic.createAssignment(payload), refreshAcademicData, 'Assignment published.');
+      }
       const created: Assignment = {
         ...payload,
         id: `ASG-${generateId()}`,
@@ -1102,13 +1150,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setOpsStore((prev) => ({ ...prev, assignments: [created, ...prev.assignments] }));
       logActivity(`Published assignment "${payload.title}" (${payload.courseCode})`, 'Assignments', 'info');
       toast.success('Assignment published to enrolled students.');
+      return true;
     },
-    [isDemoSession, logActivity],
+    [commitAndRefresh, isDemoSession, logActivity, refreshAcademicData],
   );
 
   const submitAssignment = useCallback(
-    (assignmentId: string, note: string) => {
-      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+    async (assignmentId: string, note: string): Promise<boolean> => {
+      if (!isDemoSession) {
+        return commitAndRefresh(api.academic.submitAssignment(assignmentId, note), refreshAcademicData, 'Assignment submitted successfully.');
+      }
       const studentId = currentUser?.id ?? 'STU001';
       const studentName = currentUser?.name ?? 'Rahul Sharma';
       const enrollmentNo = currentUser?.enrollmentNo ?? 'CS2024001';
@@ -1141,13 +1192,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }));
       logActivity(`Submitted coursework for ${assignmentId}`, 'Assignments', 'success');
       toast.success('Assignment submitted successfully.');
+      return true;
     },
-    [isDemoSession, currentUser, logActivity],
+    [commitAndRefresh, isDemoSession, currentUser, logActivity, refreshAcademicData],
   );
 
   const gradeAssignment = useCallback(
-    (assignmentId: string, studentId: string, marks: number, feedback: string) => {
-      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+    async (assignmentId: string, studentId: string, marks: number, feedback: string): Promise<boolean> => {
+      if (!isDemoSession) {
+        return commitAndRefresh(api.academic.gradeAssignment(assignmentId, studentId, marks, feedback), refreshAcademicData, 'Grade and feedback saved.');
+      }
       setOpsStore((prev) => ({
         ...prev,
         assignments: prev.assignments.map((asg) => {
@@ -1164,40 +1218,49 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }));
       logActivity(`Graded submission for ${studentId}`, 'Assignments', 'success');
       toast.success('Grade & feedback saved.');
+      return true;
     },
-    [isDemoSession, logActivity],
+    [commitAndRefresh, isDemoSession, logActivity, refreshAcademicData],
   );
 
   const addExamSchedule = useCallback(
-    (payload: Omit<ExamScheduleItem, 'id'>) => {
-      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+    async (payload: Omit<ExamScheduleItem, 'id'>): Promise<boolean> => {
+      if (!isDemoSession) {
+        return commitAndRefresh(api.academic.createExam(payload), refreshAcademicData, 'Examination scheduled.');
+      }
       const created: ExamScheduleItem = { ...payload, id: `EXM-${generateId()}` };
       setOpsStore((prev) => ({ ...prev, exams: [created, ...prev.exams] }));
       logActivity(`Scheduled ${payload.examType} for ${payload.courseCode}`, 'Examinations', 'info');
       toast.success('Examination schedule added.');
+      return true;
     },
-    [isDemoSession, logActivity],
+    [commitAndRefresh, isDemoSession, logActivity, refreshAcademicData],
   );
 
   const updateExamStatus = useCallback(
-    (id: string, status: ExamScheduleItem['status']) => {
-      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+    async (id: string, status: ExamScheduleItem['status']): Promise<boolean> => {
+      if (!isDemoSession) {
+        return commitAndRefresh(api.academic.updateExamStatus(id, status), refreshAcademicData, 'Examination status updated.');
+      }
       setOpsStore((prev) => ({
         ...prev,
         exams: prev.exams.map((ex) => (ex.id === id ? { ...ex, status } : ex)),
       }));
       logActivity(`Updated exam ${id} status to ${status}`, 'Examinations', 'info');
       toast.success('Examination status updated.');
+      return true;
     },
-    [isDemoSession, logActivity],
+    [commitAndRefresh, isDemoSession, logActivity, refreshAcademicData],
   );
 
   const upsertStudentMark = useCallback(
-    (
+    async (
       recordId: string,
       updates: { internalMarks: number; externalMarks: number; status?: 'published' | 'draft' },
-    ) => {
-      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+    ): Promise<boolean> => {
+      if (!isDemoSession) {
+        return commitAndRefresh(api.academic.updateMark(recordId, updates), refreshAcademicData, 'Student marks updated.');
+      }
       const totalMarks = Math.min(100, Math.max(0, updates.internalMarks + updates.externalMarks));
       const { grade, gradePoints } = computeLetterGrade(totalMarks);
 
@@ -1219,26 +1282,32 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }));
       logActivity(`Updated marks record ${recordId} (${totalMarks}/100, Grade ${grade})`, 'Marks Entry', 'success');
       toast.success('Student marks updated.');
+      return true;
     },
-    [isDemoSession, logActivity],
+    [commitAndRefresh, isDemoSession, logActivity, refreshAcademicData],
   );
 
   const publishDepartmentMarks = useCallback(
-    (courseCode: string) => {
-      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+    async (courseCode: string, department: string, semester: number): Promise<boolean> => {
+      if (!isDemoSession) {
+        return commitAndRefresh(api.academic.publishMarks(courseCode, department, semester), refreshAcademicData, `Results published for ${courseCode}.`);
+      }
       setOpsStore((prev) => ({
         ...prev,
-        marks: prev.marks.map((m) => (m.courseCode === courseCode ? { ...m, status: 'published' } : m)),
+        marks: prev.marks.map((m) => (m.courseCode === courseCode && m.department === department && m.semester === semester ? { ...m, status: 'published' } : m)),
       }));
       logActivity(`Published examination results for ${courseCode}`, 'Examinations', 'success');
       toast.success(`Results published for ${courseCode}.`);
+      return true;
     },
-    [isDemoSession, logActivity],
+    [commitAndRefresh, isDemoSession, logActivity, refreshAcademicData],
   );
 
   const recordFeePayment = useCallback(
-    (feeId: string) => {
-      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+    async (feeId: string, paymentReference: string): Promise<boolean> => {
+      if (!isDemoSession) {
+        return commitAndRefresh(api.fees.settle(feeId, paymentReference), refreshFeeData, 'Verified payment recorded.');
+      }
       const today = getToday();
       const receipt = `RCP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`;
       setOpsStore((prev) => ({
@@ -1251,19 +1320,23 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
                 status: 'paid',
                 paidDate: today,
                 receiptNo: f.receiptNo ?? receipt,
+                paymentReference,
               }
             : f,
         ),
       }));
       logActivity(`Recorded fee settlement for invoice ${feeId}`, 'Fee Collection', 'success');
       toast.success('Payment recorded and receipt generated.');
+      return true;
     },
-    [isDemoSession, logActivity],
+    [commitAndRefresh, isDemoSession, logActivity, refreshFeeData],
   );
 
   const issueFeeRecord = useCallback(
-    (payload: Omit<FeeRecord, 'id' | 'paidAmount' | 'status' | 'receiptNo' | 'paidDate'>) => {
-      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+    async (payload: Omit<FeeRecord, 'id' | 'paidAmount' | 'status' | 'receiptNo' | 'paidDate'>): Promise<boolean> => {
+      if (!isDemoSession) {
+        return commitAndRefresh(api.fees.issue(payload), refreshFeeData, 'Fee invoice issued.');
+      }
       const created: FeeRecord = {
         ...payload,
         id: `FEE-${generateId().toUpperCase()}`,
@@ -1273,13 +1346,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       setOpsStore((prev) => ({ ...prev, fees: [created, ...prev.fees] }));
       logActivity(`Issued fee invoice for ${payload.studentName}`, 'Fee Collection', 'info');
       toast.success('Fee invoice issued.');
+      return true;
     },
-    [isDemoSession, logActivity],
+    [commitAndRefresh, isDemoSession, logActivity, refreshFeeData],
   );
 
   const updateAdmissionStatus = useCallback(
-    (id: string, status: AdmissionApplication['status'], notes?: string) => {
-      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+    async (id: string, status: AdmissionApplication['status'], notes?: string): Promise<boolean> => {
+      if (!isDemoSession) {
+        return commitAndRefresh(api.admissions.updateStatus(id, status, notes), refreshAdmissionData, `Application status updated to ${status}.`);
+      }
       setOpsStore((prev) => ({
         ...prev,
         admissions: prev.admissions.map((app) =>
@@ -1288,8 +1364,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       }));
       logActivity(`Marked admission ${id} as ${status}`, 'Admissions', status === 'approved' ? 'success' : 'warning');
       toast.success(`Application status updated to ${status}.`);
+      return true;
     },
-    [isDemoSession, logActivity],
+    [commitAndRefresh, isDemoSession, logActivity, refreshAdmissionData],
   );
 
   return (
@@ -1356,6 +1433,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         addExamSchedule,
         updateExamStatus,
         marks: opsStore.marks,
+        academicRoster: opsStore.roster,
         upsertStudentMark,
         publishDepartmentMarks,
         fees: opsStore.fees,

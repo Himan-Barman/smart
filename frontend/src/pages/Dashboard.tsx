@@ -57,7 +57,7 @@ function Panel({
 }
 
 export default function Dashboard() {
-  const { currentUser: user, registeredPersons, isDemoSession } = useAuth();
+  const { currentUser: user, registeredPersons } = useAuth();
   const {
     setCurrentPage,
     schedule,
@@ -197,33 +197,19 @@ export default function Dashboard() {
         },
         {
           label: isStudent ? "Assignments due" : "To review",
-          value: isDemoSession
-            ? isStudent
-              ? pendingAssignments.length
-              : gradingCount
-            : "—",
-          detail: isDemoSession
-            ? isStudent
-              ? "Awaiting submission"
-              : "Submitted assignments"
-            : "Service not connected",
+          value: isStudent ? pendingAssignments.length : gradingCount,
+          detail: isStudent ? "Awaiting submission" : "Submitted assignments",
           page: "academics",
           Icon: GraduationCap,
         },
         {
           label: isStudent ? "Fee balance" : "Attendance session",
           value: isStudent
-            ? isDemoSession
-              ? money(due)
-              : "—"
+            ? money(due)
             : attendanceSession?.isActive
               ? "Active"
               : "Ready",
-          detail: isStudent
-            ? isDemoSession
-              ? "Outstanding amount"
-              : "Service not connected"
-            : "Manage class attendance",
+          detail: isStudent ? "Outstanding amount" : "Manage class attendance",
           page: isStudent ? "fees" : "attendance",
           Icon: isStudent ? BookOpen : QrCode,
         },

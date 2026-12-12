@@ -15,6 +15,9 @@ import { notificationRouter } from './notifications/routes.js';
 import { profileRouter } from './profile/routes.js';
 import { calendarRouter } from './calendar/routes.js';
 import { appDataRouter } from './app/routes.js';
+import { academicRouter } from './academic/routes.js';
+import { feeRouter } from './fees/routes.js';
+import { admissionRouter } from './admissions/routes.js';
 
 export const apiRouter = Router();
 
@@ -34,3 +37,6 @@ apiRouter.use('/departments', departmentRouter);
 apiRouter.use('/notifications', notificationRouter);
 apiRouter.use('/calendar', calendarRouter);
 apiRouter.use('/app', appDataRouter);
+apiRouter.use('/academic', academicRouter);
+apiRouter.use('/fees', feeRouter);
+apiRouter.use('/admissions', admissionRouter);

@@ -19,6 +19,13 @@ const day = (value: string): string => {
 };
 
 async function main(): Promise<void> {
+  await prisma.auditEvent.deleteMany();
+  await prisma.academicSubmission.deleteMany();
+  await prisma.academicAssignment.deleteMany();
+  await prisma.academicExam.deleteMany();
+  await prisma.academicMark.deleteMany();
+  await prisma.feeInvoice.deleteMany();
+  await prisma.admissionApplication.deleteMany();
   await prisma.attendanceRecord.deleteMany();
   await prisma.attendanceSession.deleteMany();
   await prisma.booking.deleteMany();
@@ -41,14 +48,14 @@ async function main(): Promise<void> {
   await prisma.registeredPerson.deleteMany();
 
   const registeredPersons = [
-    { id: 'STU001', name: 'Rahul Sharma', email: 'rahul@university.edu', role: 'STUDENT', department: 'Computer Science', enrollmentNo: 'CS2024001', semester: 4, course: 'B.Tech CSE', phone: '9876543210' },
-    { id: 'STU002', name: 'Priya Patel', email: 'priya@university.edu', role: 'STUDENT', department: 'Computer Science', enrollmentNo: 'CS2024002', semester: 4, course: 'B.Tech CSE', phone: '9876543211' },
-    { id: 'STU003', name: 'Amit Kumar', email: 'amit@university.edu', role: 'STUDENT', department: 'Electronics', enrollmentNo: 'EC2024001', semester: 6, course: 'B.Tech ECE', phone: '9876543212' },
-    { id: 'STU004', name: 'Neha Gupta', email: 'neha@university.edu', role: 'STUDENT', department: 'Mechanical', enrollmentNo: 'ME2024001', semester: 2, course: 'B.Tech ME', phone: '9876543213' },
-    { id: 'STU005', name: 'Ankit Singh', email: 'ankit@university.edu', role: 'STUDENT', department: 'Computer Science', enrollmentNo: 'CS2024003', semester: 6, course: 'B.Tech CSE', phone: '9876543214' },
-    { id: 'TCH001', name: 'Dr. Rajesh Kumar', email: 'rajesh.k@university.edu', role: 'TEACHER', department: 'Computer Science', employeeId: 'EMP001', subjects: 'Data Structures,Algorithms', phone: '9876500001' },
-    { id: 'TCH002', name: 'Prof. Meena Iyer', email: 'meena.i@university.edu', role: 'TEACHER', department: 'Computer Science', employeeId: 'EMP002', subjects: 'Machine Learning,AI', phone: '9876500002' },
-    { id: 'TCH003', name: 'Dr. Sanjay Verma', email: 'sanjay.v@university.edu', role: 'TEACHER', department: 'Electronics', employeeId: 'EMP003', subjects: 'Digital Electronics,Signals', phone: '9876500003' },
+    { id: 'STU001', name: 'Rahul Sharma', email: 'rahul@technoindiaeducation.com', role: 'STUDENT', department: 'Computer Science', enrollmentNo: 'CS2024001', semester: 4, course: 'B.Tech CSE', phone: '9876543210' },
+    { id: 'STU002', name: 'Priya Patel', email: 'priya@technoindiaeducation.com', role: 'STUDENT', department: 'Computer Science', enrollmentNo: 'CS2024002', semester: 4, course: 'B.Tech CSE', phone: '9876543211' },
+    { id: 'STU003', name: 'Amit Kumar', email: 'amit@technoindiaeducation.com', role: 'STUDENT', department: 'Electronics', enrollmentNo: 'EC2024001', semester: 6, course: 'B.Tech ECE', phone: '9876543212' },
+    { id: 'STU004', name: 'Neha Gupta', email: 'neha@technoindiaeducation.com', role: 'STUDENT', department: 'Mechanical', enrollmentNo: 'ME2024001', semester: 2, course: 'B.Tech ME', phone: '9876543213' },
+    { id: 'STU005', name: 'Ankit Singh', email: 'ankit@technoindiaeducation.com', role: 'STUDENT', department: 'Computer Science', enrollmentNo: 'CS2024003', semester: 6, course: 'B.Tech CSE', phone: '9876543214' },
+    { id: 'TCH001', name: 'Dr. Rajesh Kumar', email: 'rajesh.k@technoindiaeducation.com', role: 'TEACHER', department: 'Computer Science', employeeId: 'EMP001', subjects: 'Data Structures,Algorithms', phone: '9876500001' },
+    { id: 'TCH002', name: 'Prof. Meena Iyer', email: 'meena.i@technoindiaeducation.com', role: 'TEACHER', department: 'Computer Science', employeeId: 'EMP002', subjects: 'Machine Learning,AI', phone: '9876500002' },
+    { id: 'TCH003', name: 'Dr. Sanjay Verma', email: 'sanjay.v@technoindiaeducation.com', role: 'TEACHER', department: 'Electronics', employeeId: 'EMP003', subjects: 'Digital Electronics,Signals', phone: '9876500003' },
   ];
 
   for (const person of registeredPersons) {
@@ -65,7 +72,7 @@ async function main(): Promise<void> {
     {
       id: 'ADMIN001',
       name: 'Admin Staff',
-      email: 'admin@university.edu',
+      email: 'admin@technoindiaeducation.com',
       role: 'ADMIN',
       department: 'Administration',
       passwordHash: adminPasswordHash,
@@ -74,7 +81,7 @@ async function main(): Promise<void> {
     {
       id: 'TCH001',
       name: 'Dr. Rajesh Kumar',
-      email: 'rajesh.k@university.edu',
+      email: 'rajesh.k@technoindiaeducation.com',
       role: 'TEACHER',
       department: 'Computer Science',
       employeeId: 'EMP001',
@@ -87,7 +94,7 @@ async function main(): Promise<void> {
     {
       id: 'STU001',
       name: 'Rahul Sharma',
-      email: 'rahul@university.edu',
+      email: 'rahul@technoindiaeducation.com',
       role: 'STUDENT',
       department: 'Computer Science',
       enrollmentNo: 'CS2024001',

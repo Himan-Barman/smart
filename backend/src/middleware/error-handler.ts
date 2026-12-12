@@ -1,4 +1,5 @@
 import { ZodError } from 'zod';
+import { Prisma } from '@prisma/client';
 import type { Request, Response, NextFunction } from 'express';
 import { HttpError } from '../lib/errors.js';
 import { env } from '../config/env.js';
@@ -17,6 +18,16 @@ export const errorHandler = (err: unknown, _req: Request, res: Response, _next: 
   if (err instanceof HttpError) {
     res.status(err.status).json({ message: err.message });
     return;
+  }
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2002') {
+      res.status(409).json({ message: 'A record with these details already exists.' });
+      return;
+    }
+    if (err.code === 'P2025') {
+      res.status(404).json({ message: 'Record not found.' });
+      return;
+    }
   }
 
   if (env.NODE_ENV !== 'production') {

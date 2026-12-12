@@ -25,6 +25,7 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const LandingPage = lazy(() => import('./pages/LandingPage'));
+const AdmissionApplyPage = lazy(() => import('./pages/AdmissionApplyPage'));
 const SignupPage = lazy(() => import('./pages/SignupPage'));
 const OTPVerification = lazy(() => import('./pages/OTPVerification'));
 const SetPasswordPage = lazy(() => import('./pages/SetPasswordPage'));
@@ -36,6 +37,7 @@ import './styles/global.css';
 import './styles/pages.css';
 import './styles/auth.css';
 import './styles/landing.css';
+import './styles/admissionApply.css';
 import './styles/dashboard.css';
 import './styles/departments.css';
 import './styles/courseDetail.css';
@@ -148,6 +150,8 @@ const AuthRouter: React.FC = () => {
       return <div className="auth-page" aria-busy="true" aria-label="Loading Smart Campus" />;
     case 'landing':
       return <LandingPage />;
+    case 'apply':
+      return <AdmissionApplyPage />;
     case 'login':
       return <LoginPage />;
     case 'signup':

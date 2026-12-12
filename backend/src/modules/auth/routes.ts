@@ -77,6 +77,21 @@ type AuthUser = Prisma.UserGetPayload<{ select: typeof authUserSelect }>;
 type CurrentUser = Prisma.UserGetPayload<{ select: typeof currentUserSelect }>;
 
 const generateOtp = (): string => randomInt(100000, 1000000).toString();
+const hashOtp = (email: string, code: string): string =>
+  createHmac('sha256', env.JWT_SECRET).update(`${email}:${code}`).digest('hex');
+
+const assertOtp = async (email: string, code: string): Promise<void> => {
+  const otp = await prisma.otpCode.findFirst({ where: { email }, orderBy: { createdAt: 'desc' } });
+  if (!otp || otp.expiresAt.getTime() < Date.now() || otp.attempts >= 5) {
+    throw new HttpError(400, 'Invalid or expired OTP. Request a new code.');
+  }
+  const expected = Buffer.from(hashOtp(email, code), 'hex');
+  const actual = Buffer.from(otp.code, 'hex');
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    await prisma.otpCode.update({ where: { id: otp.id }, data: { attempts: { increment: 1 } } });
+    throw new HttpError(400, 'Invalid or expired OTP. Please try again.');
+  }
+};
 
 const hashRefreshToken = (refreshToken: string): string =>
   createHmac('sha256', env.JWT_REFRESH_SECRET).update(refreshToken).digest('hex');
@@ -131,11 +146,12 @@ const setRefreshCookie = (res: Response, refreshToken: string): void => {
   res.cookie(env.REFRESH_TOKEN_COOKIE_NAME, refreshToken, refreshCookieOptions());
 };
 
-const accessTokenFor = (user: AuthUser | CurrentUser): string =>
+const accessTokenFor = (user: AuthUser | CurrentUser, sessionId: string): string =>
   signAccessToken({
     sub: user.id,
     email: user.email,
     role: serializer.user(user).role,
+    sessionId,
   });
 
 const createSession = async (user: AuthUser | CurrentUser, req: Request, res: Response): Promise<string> => {
@@ -165,7 +181,7 @@ const createSession = async (user: AuthUser | CurrentUser, req: Request, res: Re
   }
 
   setRefreshCookie(res, refreshToken);
-  return accessTokenFor(user);
+  return accessTokenFor(user, sessionId);
 };
 
 const rotateSession = async (refreshToken: string, res: Response): Promise<{ accessToken: string; user: CurrentUser }> => {
@@ -209,7 +225,7 @@ const rotateSession = async (refreshToken: string, res: Response): Promise<{ acc
   setRefreshCookie(res, nextRefreshToken);
 
   return {
-    accessToken: accessTokenFor(session.user),
+    accessToken: accessTokenFor(session.user, session.id),
     user: session.user,
   };
 };
@@ -276,7 +292,7 @@ authRouter.post(
     await prisma.otpCode.create({
       data: {
         email,
-        code,
+        code: hashOtp(email, code),
         expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       },
     });
@@ -301,14 +317,7 @@ authRouter.post(
     const payload = verifyOtpOnlySchema.parse(req.body);
     const email = payload.email.toLowerCase();
 
-    const otp = await prisma.otpCode.findFirst({
-      where: { email, code: payload.code },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (!otp || otp.expiresAt.getTime() < Date.now()) {
-      throw new HttpError(400, 'Invalid or expired OTP. Please try again.');
-    }
+    await assertOtp(email, payload.code);
 
     res.json({
       success: true,
@@ -325,14 +334,7 @@ authRouter.post(
     const payload = verifySignupSchema.parse(req.body);
     const email = payload.email.toLowerCase();
 
-    const otp = await prisma.otpCode.findFirst({
-      where: { email, code: payload.code },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (!otp || otp.expiresAt.getTime() < Date.now()) {
-      throw new HttpError(400, 'Invalid OTP. Please check and try again.');
-    }
+    await assertOtp(email, payload.code);
 
     const person = await prisma.registeredPerson.findUnique({ where: { email } });
     if (!person) {
@@ -397,7 +399,7 @@ authRouter.post(
     await prisma.otpCode.create({
       data: {
         email,
-        code,
+        code: hashOtp(email, code),
         expiresAt: new Date(Date.now() + 10 * 60 * 1000),
       },
     });

@@ -2,6 +2,7 @@ import { HttpError } from '../../lib/errors.js';
 import { Router } from 'express';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { findActiveAttendanceSessionForUser } from '../../lib/attendance-access.js';
+import { departmentsMatch } from '../../lib/department-matching.js';
 import { ensureAttendanceSchema } from '../../lib/attendance-schema.js';
 import { findVisibleBookingsForUser } from '../../lib/booking-targeting.js';
 import { withDbReadRetry } from '../../lib/db-read-retry.js';
@@ -143,6 +144,9 @@ appDataRouter.get(
       async () => (role === 'admin' ? getManagedUserData() : emptyManagedUserData()),
       emptyManagedUserData(),
     );
+    const auditEvents = role === 'admin'
+      ? await safeBootstrapQuery('audit events', () => prisma.auditEvent.findMany({ orderBy: { createdAt: 'desc' }, take: 30 }), [])
+      : [];
 
     res.json({
       notices: serializeBootstrapList('notices', notices, (notice) => serializer.notice(notice)),
@@ -151,7 +155,7 @@ appDataRouter.get(
       internships: serializeBootstrapList('internships', internships, (internship) => serializer.internship(internship)),
       rooms: serializeBootstrapList('rooms', rooms, (room) => serializer.room(room)),
       bookings: serializeBootstrapList('bookings', bookings, (booking) => serializer.booking(booking)),
-      grievances: serializeBootstrapList('grievances', grievances, (grievance) => serializer.grievance(grievance)),
+      grievances: serializeBootstrapList('grievances', grievances.filter((grievance) => role !== 'teacher' || grievance.submitterId === userId || departmentsMatch(departments, grievance.department, req.auth!.department)), (grievance) => serializer.grievance(grievance)),
       attendanceSession: serializeBootstrapValue(
         'active attendance session',
         activeSession,
@@ -162,6 +166,15 @@ appDataRouter.get(
       notifications: serializeBootstrapList('notifications', notifications, (notification) => serializer.notification(notification)),
       registeredPersons: managedUserData.managedPersons,
       registeredUsers: managedUserData.users.map((user) => serializer.user(user)),
+      activities: auditEvents.map((event) => ({
+        id: event.id,
+        actor: event.actorName,
+        actorRole: event.actorRole.toLowerCase(),
+        action: event.action,
+        module: event.module,
+        timestamp: event.createdAt.toISOString(),
+        severity: event.severity.toLowerCase(),
+      })),
     });
   }),
 );

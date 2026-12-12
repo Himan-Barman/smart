@@ -1,6 +1,6 @@
 import type {
   Notice, Feedback, Skill, Room, Booking, Grievance, AttendanceSession,
-  ScheduleSlot, Department, RegisteredPerson, User
+  ScheduleSlot, Department, RegisteredPerson, User, SystemActivity
 } from '../types';
 
 export type BootstrapResponse = {
@@ -28,6 +28,7 @@ export type BootstrapResponse = {
   notifications: Array<{ id: string; title: string; desc: string; date: string; unread: boolean; type: 'info' | 'success' | 'warning' | 'error' }>;
   registeredPersons: RegisteredPerson[];
   registeredUsers: User[];
+  activities: SystemActivity[];
 };
 
 export type CalendarResponse = Array<{
