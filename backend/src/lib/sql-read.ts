@@ -3,6 +3,8 @@ import type { QueryResultRow } from 'pg';
 import { env } from '../config/env.js';
 
 const { Pool } = pg;
+const databaseSslMode = new URL(env.DATABASE_URL).searchParams.get('sslmode');
+const useDatabaseTls = ['require', 'verify-ca', 'verify-full'].includes(databaseSslMode ?? '');
 
 const normalizedDatabaseUrl = (): string => {
   const url = new URL(env.DATABASE_URL);
@@ -20,7 +22,7 @@ export const sqlReadPool =
     max: 4,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 8_000,
-    ssl: env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
+    ssl: useDatabaseTls ? { rejectUnauthorized: true } : false,
   });
 
 if (env.NODE_ENV !== 'production') {
