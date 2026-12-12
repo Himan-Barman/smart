@@ -35,6 +35,7 @@ jobs:
           docker run -d --name smoke-db --network smart-smoke -e POSTGRES_PASSWORD=ci-only-password -e POSTGRES_DB=smart postgres:16-bookworm
           for i in $(seq 1 30); do docker exec smoke-db pg_isready -U postgres && break; sleep 2; done
           printf '%s\n' 'DATABASE_URL=postgresql://postgres:ci-only-password@smoke-db:5432/smart' 'DIRECT_URL=postgresql://postgres:ci-only-password@smoke-db:5432/smart' 'JWT_SECRET=ci-only-secret-not-for-production-1234' > smoke.env
+          docker run --rm smart-campus:${{ github.sha }} sh -c 'find prisma/migrations -maxdepth 2 -type f | sort'
           docker run --rm --network smart-smoke --env-file smoke.env smart-campus:${{ github.sha }} node node_modules/prisma/build/index.js migrate deploy
           docker run -d --name smoke-app --network smart-smoke --env-file smoke.env -p 4000:4000 smart-campus:${{ github.sha }}
           for i in $(seq 1 30); do if curl -fsS http://localhost:4000/ready; then break; fi; sleep 2; done
