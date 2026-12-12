@@ -1,6 +1,6 @@
 /**
  * SMART CAMPUS UMS — OFFICIAL COLOR SYSTEM
- * Concept: Mac inspired campus workspace
+ * Concept: Forest & Ivory — Contemporary Campus
  * Synchronized with CSS custom properties in src/styles/tokens.css
  */
 
@@ -17,57 +17,57 @@ export type UMSRole = 'admin' | 'faculty' | 'student';
 
 export const UMSColors = {
   brand: {
-    primary: '#095FC6',
-    primaryHover: '#0754AE',
-    primaryActive: '#064895',
-    primaryLight: '#EAF3FF',
-    primarySubtle: '#D3E6FF',
-    secondary: '#4C6E91',
-    sage: '#4C6E91',
-    sageLight: '#EDF3F9',
-    heritage: '#A88953',
-    heritageText: '#785F32',
-    heritageLight: '#F7F2E8',
+    primary: '#214E42',
+    primaryHover: '#193F35',
+    primaryActive: '#123128',
+    primaryLight: '#EAF1ED',
+    primarySubtle: '#D6E5DC',
+    secondary: '#476B57',
+    sage: '#476B57',
+    sageLight: '#EDF3ED',
+    heritage: '#A58B64',
+    heritageText: '#765D2D',
+    heritageLight: '#F5F1E7',
   },
 
   sidebar: {
     light: {
-      background: '#EDF1F7',
-      secondary: '#E3E9F2',
-      hover: '#DDE9F8',
-      active: '#D3E7FF',
-      text: '#202D3D',
-      mutedText: '#536276',
-      border: '#D8E0EA',
+      background: '#FFFFFF',
+      secondary: '#F0F3EF',
+      hover: '#EAF0E9',
+      active: '#476B57',
+      text: '#24352E',
+      mutedText: '#607069',
+      border: '#E1E7E1',
     },
   },
 
   light: {
-    appBackground: '#E9EDF5',
-    contentBackground: '#F8F9FC',
+    appBackground: '#F6F7F4',
+    contentBackground: '#F6F7F4',
     cardBackground: '#FFFFFF',
     elevatedSurface: '#FFFFFF',
-    subtleSurface: '#F2F5F9',
-    hoverSurface: '#EDF3FA',
-    textPrimary: '#202B39',
-    textSecondary: '#536174',
-    textMuted: '#627084',
-    textDisabled: '#96A0AE',
+    subtleSurface: '#F0F3EF',
+    hoverSurface: '#EAF0E9',
+    textPrimary: '#24352E',
+    textSecondary: '#607069',
+    textMuted: '#68786F',
+    textDisabled: '#939E9B',
     textInverse: '#FFFFFF',
-    border: '#E0E6EF',
-    borderStrong: '#C9D3E0',
-    borderFocus: '#0966D2',
-    divider: '#E9EDF3',
-    overlay: 'rgba(22, 32, 49, 0.34)',
-    focusRing: 'rgba(9, 102, 210, 0.22)',
-    primary: '#095FC6',
-    primaryHover: '#0754AE',
-    primaryActive: '#064895',
-    primaryLight: '#EAF3FF',
-    primarySubtle: '#D3E6FF',
-    secondary: '#4C6E91',
-    secondaryLight: '#EDF3F9',
-    heritage: '#A88953',
+    border: '#E1E7E1',
+    borderStrong: '#CDD8CF',
+    borderFocus: '#214E42',
+    divider: '#EBEFEB',
+    overlay: 'rgba(37, 45, 48, 0.45)',
+    focusRing: 'rgba(53, 76, 89, 0.24)',
+    primary: '#214E42',
+    primaryHover: '#193F35',
+    primaryActive: '#123128',
+    primaryLight: '#EAF1ED',
+    primarySubtle: '#D6E5DC',
+    secondary: '#476B57',
+    secondaryLight: '#EDF3ED',
+    heritage: '#A58B64',
     success: '#2F684A',
     successBg: '#E8F1EB',
     successBorder: '#CBE0D2',
@@ -77,25 +77,25 @@ export const UMSColors = {
     danger: '#9E3A36',
     dangerBg: '#F9ECEB',
     dangerBorder: '#EACBC9',
-    info: '#31699F',
-    infoBg: '#EAF3FB',
-    infoBorder: '#D4E5F5',
-    pending: '#785F32',
-    pendingBg: '#F7F2E8',
+    info: '#405C68',
+    infoBg: '#EAF0F2',
+    infoBorder: '#D7E2E5',
+    pending: '#765D2D',
+    pendingBg: '#F5F1E7',
     pendingBorder: '#E8DFC9',
-    neutral: '#536174',
-    neutralBg: '#F2F5F9',
-    neutralBorder: '#E0E6EF',
+    neutral: '#607069',
+    neutralBg: '#F0F3EF',
+    neutralBorder: '#E1E7E1',
   },
 
   roles: {
-    admin: { accent: '#095FC6', subtle: '#EAF3FF', label: 'Administrator' },
-    faculty: { accent: '#4C6E91', subtle: '#EDF3F9', label: 'Faculty' },
-    student: { accent: '#31699F', subtle: '#EAF3FB', label: 'Student' },
+    admin: { accent: '#214E42', subtle: '#EAF1ED', label: 'Administrator' },
+    faculty: { accent: '#476B57', subtle: '#EDF3ED', label: 'Faculty' },
+    student: { accent: '#405C68', subtle: '#EAF0F2', label: 'Student' },
   },
 
   charts: {
-    light: ['#095FC6', '#4C6E91', '#A88953', '#31699F', '#536174'],
+    light: ['#214E42', '#476B57', '#A58B64', '#405C68', '#607069'],
   },
 } as const;
 
@@ -110,24 +110,24 @@ const semantic = {
     light: { foreground: '#9E3A36', background: '#F9ECEB', border: '#EACBC9' },
   },
   info: {
-    light: { foreground: '#31699F', background: '#EAF3FB', border: '#D4E5F5' },
+    light: { foreground: '#405C68', background: '#EAF0F2', border: '#D7E2E5' },
   },
   pending: {
-    light: { foreground: '#785F32', background: '#F7F2E8', border: '#E8DFC9' },
+    light: { foreground: '#765D2D', background: '#F5F1E7', border: '#E8DFC9' },
   },
   neutral: {
-    light: { foreground: '#536174', background: '#F2F5F9', border: '#E0E6EF' },
+    light: { foreground: '#607069', background: '#F0F3EF', border: '#E1E7E1' },
   },
 } as const;
 
 export type UMSPalette = typeof UMSColors.light;
 
-/** Returns the Mac inspired campus workspace light theme palette. */
+/** Returns the Forest & Ivory light theme palette. */
 export function getUMSPalette(_mode: ThemeMode = 'light'): UMSPalette {
   return UMSColors.light;
 }
 
-/** Returns the semantic colors for a state in Mac inspired campus workspace light mode. */
+/** Returns the semantic colors for a state in Forest & Ivory light mode. */
 export function getUMSStatusColor(status: SemanticStatus, _mode: ThemeMode = 'light') {
   const key = status === 'error' ? 'danger' : status;
   return semantic[key].light;
@@ -150,13 +150,13 @@ export function getUMSCSSVariables(_mode: ThemeMode = 'light'): Record<string, s
   return {
     '--color-primary': palette.primary,
     '--color-primary-hover': palette.primaryHover,
-    '--color-primary-btn': '#0966D2',
-    '--color-primary-btn-hover': '#075ABC',
-    '--color-primary-btn-active': '#064B9E',
+    '--color-primary-btn': '#214E42',
+    '--color-primary-btn-hover': '#193F35',
+    '--color-primary-btn-active': '#123128',
     '--color-primary-light': palette.primaryLight,
     '--color-primary-subtle': palette.primarySubtle,
-    '--color-teal': '#4C6E91',
-    '--color-teal-light': '#EDF3F9',
+    '--color-teal': '#476B57',
+    '--color-teal-light': '#EDF3ED',
     '--color-secondary': palette.secondary,
     '--color-secondary-light': palette.secondaryLight,
     '--color-heritage': palette.heritage,
@@ -190,7 +190,7 @@ export function getUMSCSSVariables(_mode: ThemeMode = 'light'): Record<string, s
     '--color-sidebar-secondary': UMSColors.sidebar.light.secondary,
     '--color-sidebar-hover': UMSColors.sidebar.light.hover,
     '--color-sidebar-active': UMSColors.sidebar.light.active,
-    '--color-sidebar-active-hover': '#C7DFFD',
+    '--color-sidebar-active-hover': '#466153',
     '--color-sidebar-text': UMSColors.sidebar.light.text,
     '--color-sidebar-muted': UMSColors.sidebar.light.mutedText,
     '--color-sidebar-border': UMSColors.sidebar.light.border,
