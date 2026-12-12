@@ -2,11 +2,11 @@ import React from 'react';
 import {
   ArrowLeft,
   Check,
-  GraduationCap,
   KeyRound,
   LockKeyhole,
   UserCheck,
 } from 'lucide-react';
+import CampusMark from './CampusMark';
 
 export type AuthShellMode = 'login' | 'signup' | 'otp' | 'password';
 
@@ -49,7 +49,7 @@ const AuthSplitShell: React.FC<AuthSplitShellProps> = ({
           <div className="auth-shell__visual-top">
             <button type="button" className="auth-shell__visual-brand" onClick={onHome}>
               <span className="auth-shell__visual-mark" aria-hidden="true">
-                <GraduationCap size={18} />
+                <CampusMark size={36} inverse />
               </span>
               <span className="auth-shell__visual-brand-copy">
                 <strong>Smart Campus UMS</strong>
@@ -113,7 +113,7 @@ const AuthSplitShell: React.FC<AuthSplitShellProps> = ({
           <div className="auth-shell__topbar">
             <button className="auth-shell__brand" type="button" onClick={onHome}>
               <span aria-hidden="true">
-                <GraduationCap size={17} />
+                <CampusMark size={30} />
               </span>
               <strong>Smart Campus UMS</strong>
             </button>

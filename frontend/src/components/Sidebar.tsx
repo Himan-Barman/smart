@@ -9,7 +9,6 @@ import {
   CreditCard,
   DoorOpen,
   FileSpreadsheet,
-  GraduationCap,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -24,6 +23,7 @@ import {
 } from "lucide-react";
 import { ConfirmDialog } from "./ui";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import CampusMark from "./CampusMark";
 
 interface NavItem {
   id: PageType;
@@ -352,7 +352,7 @@ const Sidebar: React.FC = () => {
             aria-label="Smart Campus Home"
           >
             <span className="sidebar__logo-icon" aria-hidden="true">
-              <GraduationCap size={19} strokeWidth={2} />
+              <CampusMark size={38} />
             </span>
             <span className="sidebar__logo-text">
               <strong>Smart Campus</strong>

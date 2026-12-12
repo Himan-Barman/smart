@@ -10,6 +10,7 @@
 import { useAuth } from "../context/AuthContext";
 import { DEMO_ENABLED } from "../config/features";
 import campusImage from "../assets/landing-campus-hero.jpg";
+import CampusMark from "../components/CampusMark";
 
 const services = [
   {
@@ -39,7 +40,7 @@ export default function LandingPage() {
       <header className="campus-nav">
         <a className="campus-brand" href="#" aria-label="Smart Campus home">
           <span className="campus-brand__mark">
-            <GraduationCap size={25} />
+            <CampusMark size={44} />
           </span>
           <span>
             <strong>Smart Campus</strong>
@@ -180,7 +181,7 @@ export default function LandingPage() {
       </main>
       <footer className="campus-footer">
         <span>
-          <GraduationCap size={19} />
+          <CampusMark size={25} />
           <strong>Smart Campus</strong>
         </span>
         <p>A simpler way through your academic day.</p>

@@ -4,35 +4,17 @@ html { background: var(--color-bg); }
 body { letter-spacing: -0.005em; }
 
 .app {
-  position: relative;
   min-height: 100dvh;
-  padding: 14px;
-  background:
-    radial-gradient(ellipse 65% 55% at 0% 0%, rgba(151, 184, 232, .42), transparent 75%),
-    radial-gradient(ellipse 60% 60% at 100% 100%, rgba(199, 215, 239, .62), transparent 78%),
-    linear-gradient(145deg, #e7edf8, #dce5f3 58%, #e9eef7);
+  padding: 0;
+  background: var(--color-bg-content);
 }
-
-.app::before {
-  content: '';
-  position: absolute;
-  z-index: 0;
-  inset: 14px auto 14px 14px;
-  width: var(--sidebar-width);
-  border-radius: 19px 0 0 19px;
-  background: #edf2f9;
-  box-shadow: -10px 20px 55px rgba(35, 54, 86, .11);
-  pointer-events: none;
-}
-.app--sidebar-collapsed::before { width: var(--sidebar-collapsed-width); }
 
 .app__main {
-  min-height: calc(100dvh - 28px);
+  min-height: 100dvh;
   background: var(--color-bg-content);
-  border: 1px solid rgba(255, 255, 255, .82);
-  border-left: 0;
-  border-radius: 0 19px 19px 0;
-  box-shadow: 12px 22px 70px rgba(35, 54, 86, .14), 0 4px 18px rgba(35, 54, 86, .07);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .app__content {
@@ -41,44 +23,34 @@ body { letter-spacing: -0.005em; }
 }
 
 .sidebar {
-  inset: 14px auto 14px 14px;
-  height: calc(100dvh - 28px);
+  inset: 0 auto 0 0;
+  height: 100dvh;
   background: rgba(239, 244, 251, .9);
-  border: 1px solid rgba(255, 255, 255, .78);
+  border: 0;
   border-right: 1px solid #d5deeb;
-  border-radius: 19px 0 0 19px;
-  box-shadow: -10px 20px 55px rgba(35, 54, 86, .11);
+  border-radius: 0;
+  box-shadow: none;
   backdrop-filter: blur(28px) saturate(1.35);
   -webkit-backdrop-filter: blur(28px) saturate(1.35);
 }
 
 .sidebar__header {
-  position: relative;
-  min-height: 105px;
-  padding: 40px 18px 16px;
-}
-
-.sidebar__header::before {
-  content: '';
-  position: absolute;
-  top: 17px;
-  left: 20px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: #ff625b;
-  box-shadow: 17px 0 #ffbd2f, 34px 0 #28c840;
+  min-height: 86px;
+  padding: 20px 18px;
 }
 
 .sidebar__logo-icon,
 .campus-brand__mark,
 .admission-apply__brand span {
-  border-radius: 12px;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, .6);
-  background: linear-gradient(150deg, #4b9eff, #0966d2 68%, #0752ac);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 4px 10px rgba(9, 102, 210, .21);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
+.sidebar__logo-icon { width: 38px; height: 38px; }
+.campus-brand__mark { width: 44px; height: 44px; }
+.admission-apply__brand span { width: 38px; height: 38px; }
+.auth-shell__visual-mark,
+.auth-shell__brand span { border: 0; background: transparent; }
 
 .sidebar__logo-text strong { font-weight: 700; letter-spacing: -.45px; }
 .sidebar__logo-text > span { font-size: 11px; }
@@ -112,13 +84,13 @@ body { letter-spacing: -0.005em; }
   color: #0755af;
   background: rgba(255, 255, 255, .6);
 }
-.sidebar__footer { background: rgba(244, 247, 252, .72); border-radius: 0 0 0 18px; }
+.sidebar__footer { background: rgba(244, 247, 252, .72); border-radius: 0; }
 .sidebar__user-card:hover,
 .sidebar__user-card[aria-current='page'] { background: rgba(255, 255, 255, .7); }
 .sidebar__avatar { background: #daeaff; border-color: #c5ddfb; color: #0758b5; }
 
 .header {
-  border-radius: 0 18px 0 0;
+  border-radius: 0;
   border-bottom: 1px solid #e2e7ef;
   background: rgba(255, 255, 255, .81);
   backdrop-filter: blur(24px) saturate(1.3);
@@ -304,7 +276,6 @@ h1, h2, h3 { letter-spacing: -.032em; }
 
 @media (max-width: 768px) {
   .app { display: block; padding: 0; background: var(--color-bg-content); }
-  .app::before { display: none; }
   .app__main,
   .app--sidebar-collapsed .app__main {
     margin-left: 0;
@@ -321,8 +292,7 @@ h1, h2, h3 { letter-spacing: -.032em; }
     border-right: 1px solid #d7e1ee;
     border-radius: 0 18px 18px 0;
   }
-  .sidebar__header { min-height: 88px; padding: 24px 18px 14px; }
-  .sidebar__header::before { display: none; }
+  .sidebar__header { min-height: 88px; padding: 20px 18px; }
   .header { border-radius: 0; padding-inline: 16px; }
   .app__content { padding: 24px 16px 42px; }
   .ui-card, .ui-table-wrap, .overview-metrics, .overview-panel { border-radius: 15px; }

@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, GraduationCap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { api } from '../api';
 import type { AdmissionProgram } from '../api/admissions';
 import { useAuth } from '../context/AuthContext';
 import { Button, Input, Select } from '../components/ui';
+import CampusMark from '../components/CampusMark';
 
 export default function AdmissionApplyPage() {
   const { setAuthStep } = useAuth();
@@ -60,7 +61,7 @@ export default function AdmissionApplyPage() {
     <div className="admission-apply">
       <header className="admission-apply__topbar">
         <a className="admission-apply__brand" href="#" onClick={(event) => { event.preventDefault(); goHome(); }}>
-          <span><GraduationCap size={21} /></span>
+          <span><CampusMark size={38} /></span>
           <strong>Smart Campus</strong>
         </a>
         <button type="button" className="admission-apply__back" onClick={goHome}><ArrowLeft size={16} /> Campus home</button>
