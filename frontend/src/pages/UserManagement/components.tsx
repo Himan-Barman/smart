@@ -280,19 +280,12 @@ export const AddUserModal: React.FC<{
                   value={f.department}
                   onSelect={selectDepartment}
                   onChange={changeDepartment}
-                  icon={<Building2 size={14}/>}
                   placeholder={departments.length > 0 ? 'Search department' : 'No departments available'}
                   emptyText="No departments found"
                   hintLabel="departments"
                   inputId="um-user-department"
                 />
               </div>
-              {selectedDepartment && (
-                <div className="um-department-preview">
-                  <strong>{selectedDepartment.name}</strong>
-                  <span>{selectedDepartment.code} · {selectedDepartment.course}</span>
-                </div>
-              )}
             </div>
             {f.role==='student' && <div className="form-group"><label htmlFor="um-user-semester">Semester <span className="um-user-modal__optional">Optional</span></label><input id="um-user-semester" type="number" min="1" max={selectedDepartment?.totalSemesters ?? 16} placeholder="Select semester" value={f.semester} onChange={e => setF(v=>({...v,semester:e.target.value}))}/></div>}
             {f.role==='teacher' && <div className="form-group"><label htmlFor="um-user-subjects">Subjects <span className="um-user-modal__optional">Optional</span></label><input id="um-user-subjects" placeholder="Separate subjects with commas" value={f.subjects} onChange={e => setF(v=>({...v,subjects:e.target.value}))}/></div>}

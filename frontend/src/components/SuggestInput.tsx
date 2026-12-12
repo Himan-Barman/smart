@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { ChevronDown, Search, Sparkles } from 'lucide-react';
+import React, { useState, useMemo, useRef, useEffect, useCallback, useId } from 'react';
+import { ChevronDown } from 'lucide-react';
 
 export interface SuggestOption {
   id: string;
@@ -16,7 +16,6 @@ interface SuggestInputProps {
   value: string;
   onSelect: (opt: SuggestOption) => void;
   onChange: (value: string) => void;
-  icon: React.ReactNode;
   placeholder?: string;
   disabled?: boolean;
   emptyText?: string;
@@ -25,12 +24,14 @@ interface SuggestInputProps {
 }
 
 const SuggestInput: React.FC<SuggestInputProps> = ({
-  options, value, onSelect, onChange, icon,
+  options, value, onSelect, onChange,
   placeholder = 'Search…', disabled, emptyText = 'No options available',
   hintLabel = 'options', inputId,
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const listId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -43,7 +44,7 @@ const SuggestInput: React.FC<SuggestInputProps> = ({
   }, []);
 
   const filtered = useMemo(() => {
-    if (!query) return options;
+    if (!query || query === value) return options;
     const q = query.toLowerCase();
     return options.filter(o =>
       o.label.toLowerCase().includes(q) ||
@@ -56,55 +57,94 @@ const SuggestInput: React.FC<SuggestInputProps> = ({
     onSelect(opt);
     setQuery('');
     setOpen(false);
+    setActiveIndex(-1);
   }, [onSelect]);
 
-  const handleFocus = () => { setOpen(true); setQuery(''); };
+  const handleFocus = () => {
+    setOpen(true);
+    setQuery(value);
+    setActiveIndex(-1);
+    inputRef.current?.select();
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const v = e.target.value;
     setQuery(v);
     onChange(v);
+    setActiveIndex(-1);
     if (!open) setOpen(true);
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      if (open) {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+      }
+      return;
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setOpen(true);
+      if (filtered.length > 0) {
+        setActiveIndex((current) => event.key === 'ArrowDown'
+          ? (current + 1) % filtered.length
+          : (current <= 0 ? filtered.length - 1 : current - 1));
+      }
+    }
+    if (event.key === 'Enter' && open && filtered.length > 0) {
+      event.preventDefault();
+      handleSelect(filtered[activeIndex >= 0 ? activeIndex : 0]);
+    }
   };
 
   return (
     <div className="sm__autocomplete" ref={wrapRef}>
       <div className={`sm__input-wrap ${open ? 'sm__input-wrap--focused' : ''}`}>
-        <span className="sm__input-icon">{icon}</span>
         <input
           id={inputId}
           ref={inputRef}
           value={open ? query : value}
           onFocus={handleFocus}
           onChange={handleChange}
-          placeholder={disabled ? placeholder : placeholder}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
           disabled={disabled}
           autoComplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open && !disabled}
+          aria-controls={listId}
+          aria-activedescendant={open && activeIndex >= 0 ? `${listId}-option-${activeIndex}` : undefined}
         />
         {options.length > 0 && !disabled && (
           <button type="button" className="sm__autocomplete-toggle"
-            onClick={() => { setOpen(!open); inputRef.current?.focus(); }} tabIndex={-1}>
-            <ChevronDown size={14} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => { setOpen(!open); if (!open) inputRef.current?.focus(); }}
+            aria-label={open ? 'Close department options' : 'Show department options'}>
+            <ChevronDown size={16} aria-hidden="true" />
           </button>
         )}
       </div>
 
       {open && !disabled && (
-        <div className="sm__dropdown">
+        <div className="sm__dropdown" id={listId} role="listbox" aria-label={hintLabel}>
           {options.length === 0 ? (
-            <div className="sm__dropdown-empty"><Sparkles size={16} /><span>{emptyText}</span></div>
+            <div className="sm__dropdown-empty"><span>{emptyText}</span></div>
           ) : filtered.length === 0 ? (
-            <div className="sm__dropdown-empty"><Search size={16} /><span>No match for "{query}"</span></div>
+            <div className="sm__dropdown-empty"><span>No match for "{query}"</span></div>
           ) : (
             <>
               <div className="sm__dropdown-hint">
-                <Sparkles size={10} />
                 {filtered.length} {hintLabel}
               </div>
               <div className="sm__dropdown-list">
-                {filtered.map(opt => (
-                  <button key={opt.id} type="button"
-                    className={`sm__dropdown-item ${value === opt.label ? 'sm__dropdown-item--selected' : ''}`}
+                {filtered.map((opt, index) => (
+                  <button key={opt.id} id={`${listId}-option-${index}`} type="button"
+                    role="option" aria-selected={value === opt.label} tabIndex={-1}
+                    className={`sm__dropdown-item ${value === opt.label ? 'sm__dropdown-item--selected' : ''} ${activeIndex === index ? 'sm__dropdown-item--active' : ''}`}
+                    onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => handleSelect(opt)}>
                     <div className="sm__dropdown-item-main">
                       <span className="sm__dropdown-item-name">{opt.label}</span>

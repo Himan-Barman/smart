@@ -234,7 +234,7 @@
 
 /* Department selector in add/edit modal */
 .um-user-modal {
-  max-width: 760px;
+  max-width: 600px;
   max-height: min(90dvh, 850px);
   display: flex;
   flex-direction: column;
@@ -306,33 +306,169 @@
   position: relative;
 }
 
-.um-department-picker .sm__dropdown {
-  z-index: 260;
+.um-department-picker .sm__autocomplete {
+  position: relative;
 }
 
-.um-department-preview {
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--glass-border);
+.um-department-picker .sm__input-wrap {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  min-height: var(--control-height-md);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition: border-color 150ms, box-shadow 150ms;
 }
 
-.um-department-preview strong {
-  font-size: 13px;
-  color: var(--text-primary);
+.um-department-picker .sm__input-wrap:focus-within {
+  border-color: var(--color-border-focus);
+  box-shadow: var(--focus-ring);
+}
+
+.um-department-picker .sm__input-wrap input,
+.um-department-picker .sm__input-wrap input:focus {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: calc(var(--control-height-md) - 2px);
+  padding: 8px 12px;
+  border: 0;
+  outline: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+}
+
+.um-department-picker .sm__autocomplete-toggle {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  margin-right: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.um-department-picker .sm__autocomplete-toggle:hover {
+  background: var(--color-surface-subtle);
+  color: var(--color-text-primary);
+}
+
+.um-department-picker .sm__input-wrap--focused .sm__autocomplete-toggle svg {
+  transform: rotate(180deg);
+}
+
+.um-department-picker .sm__dropdown {
+  position: absolute;
+  top: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  z-index: 260;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.um-department-picker .sm__dropdown-hint {
+  display: flex;
+  padding: 10px 13px;
+  border-bottom: 1px solid var(--color-divider);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-secondary);
+  font-size: 11px;
   font-weight: 700;
 }
 
-.um-department-preview span {
+.um-department-picker .sm__dropdown-list {
+  max-height: 224px;
+  overflow-y: auto;
+  padding: 5px;
+}
+
+.um-department-picker .sm__dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.um-department-picker .sm__dropdown-item:hover,
+.um-department-picker .sm__dropdown-item--active {
+  background: var(--color-surface-subtle);
+}
+
+.um-department-picker .sm__dropdown-item--selected {
+  background: var(--color-primary-light);
+}
+
+.um-department-picker .sm__dropdown-item-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.um-department-picker .sm__dropdown-item-name {
+  overflow: hidden;
+  color: var(--color-text-primary);
   font-size: 12px;
-  color: var(--text-muted);
-  font-weight: 600;
+  font-weight: 700;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.um-department-picker .sm__dropdown-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.um-department-picker .sm__dropdown-item-meta code {
+  flex: none;
+  font: inherit;
+  font-weight: 700;
+}
+
+.um-department-picker .sm__dropdown-item-credits {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.um-department-picker .sm__dropdown-item-type {
+  flex: none;
+  padding: 5px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.um-department-picker .sm__dropdown-empty {
+  padding: 18px 12px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-align: center;
 }
 
 /* ── Data Table ── */

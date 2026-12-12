@@ -125,6 +125,10 @@ svg {
   max-width: calc(100vw - 24px);
 }
 
+.modal.um-user-modal {
+  max-width: min(600px, calc(100vw - 24px));
+}
+
 .attendance-table-wrap,
 .um-table-scroll,
 .upload-table-wrapper,
@@ -1014,6 +1018,10 @@ svg {
     max-width: 100% !important;
     max-height: calc(100dvh - 20px) !important;
     border-radius: var(--radius-xl) var(--radius-xl) var(--radius-md) var(--radius-md) !important;
+  }
+
+  .modal.um-user-modal {
+    max-width: min(600px, 100%) !important;
   }
 
   .schedule-modal {
