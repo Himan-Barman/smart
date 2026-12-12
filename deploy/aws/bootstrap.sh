@@ -1,5 +1,5 @@
 #!/bin/bash
-set -euo pipefail
+set -eu
 export DEBIAN_FRONTEND=noninteractive
 if [ ! -e /swapfile ]; then
   fallocate -l 1G /swapfile
