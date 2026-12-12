@@ -37,6 +37,7 @@ jobs:
           printf '%s\n' 'DATABASE_URL=postgresql://postgres:ci-only-password@smoke-db:5432/smart' 'DIRECT_URL=postgresql://postgres:ci-only-password@smoke-db:5432/smart' 'JWT_SECRET=ci-only-secret-not-for-production-1234' > smoke.env
           docker run --rm smart-campus:${{ github.sha }} sh -c 'find prisma/migrations -maxdepth 2 -type f | sort'
           docker run --rm --network smart-smoke --env-file smoke.env smart-campus:${{ github.sha }} node node_modules/prisma/build/index.js migrate deploy
+          docker run --rm --network smart-smoke --env-file smoke.env smart-campus:${{ github.sha }} node --input-type=module -e "import { queryRows } from './dist/lib/sql-read.js'; const rows = await queryRows('SELECT 1 AS ok'); process.exit(rows[0]?.ok === 1 ? 0 : 1)"
           docker run -d --name smoke-app --network smart-smoke --env-file smoke.env -p 4000:4000 smart-campus:${{ github.sha }}
           for i in $(seq 1 30); do if curl -fsS http://localhost:4000/ready; then break; fi; sleep 2; done
           curl -fsS http://localhost:4000/ready
