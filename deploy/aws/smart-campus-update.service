@@ -1,0 +1,10 @@
+[Unit]
+Description=Deploy tested Smart Campus GitHub release
+After=docker.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/smart-campus
+ExecStart=/usr/bin/python3 /opt/smart-campus/update-release.py
+TimeoutStartSec=900
+UMask=0077

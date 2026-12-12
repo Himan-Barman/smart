@@ -12,6 +12,7 @@ import { apiRouter } from './modules/index.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { HttpError } from './lib/errors.js';
 import { apiRateLimiter } from './middleware/rate-limit.js';
+import { prisma } from './lib/prisma.js';
 
 export const app = express();
 
@@ -53,6 +54,16 @@ app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+app.get('/ready', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ status: 'ready' });
+  } catch {
+    res.status(503).json({ status: 'unavailable' });
+  }
 });
 
 app.use('/api/v1', apiRouter);

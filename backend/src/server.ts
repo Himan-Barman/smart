@@ -1,18 +1,23 @@
-import { app } from './app.js';
+﻿import { app } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
 
 const start = async (): Promise<void> => {
   await prisma.$connect();
-
-  app.listen(env.PORT, env.HOST, () => {
-    const displayHost = env.HOST === '0.0.0.0' ? 'localhost' : env.HOST;
-    console.log(`Backend listening on http://${displayHost}:${env.PORT}`);
-
-    if (env.SERVE_FRONTEND) {
-      console.log(`Frontend served by backend at http://${displayHost}:${env.PORT}`);
-    }
+  const server = app.listen(env.PORT, env.HOST, () => {
+    console.log(`Smart Campus listening on port ${env.PORT}`);
   });
+  let stopping = false;
+  const stop = () => {
+    if (stopping) return;
+    stopping = true;
+    server.close(() => { void prisma.$disconnect().finally(() => process.exit(0)); });
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
 };
-
-void start();
+void start().catch(() => {
+  console.error('Startup failed. Check database connectivity and production configuration.');
+  process.exitCode = 1;
+});

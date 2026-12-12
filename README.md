@@ -133,3 +133,7 @@ The campus UI uses a shared Forest & Ivory palette, responsive navigation, and p
 - Production CORS accepts the same origin and exact origins listed in `CORS_ORIGIN`. A wildcard only permits arbitrary origins during development. For a separate frontend host, set its exact HTTPS origin, and use `REFRESH_COOKIE_SAME_SITE=none` only if the deployment needs cross-site cookies. The single-host default is `lax`.
 - Deployments no longer seed or reset the administrator automatically. To create the first administrator, supply `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters in the backend environment, then run `npm --prefix backend run seed:admin` once. Existing users and passwords are left unchanged. Sign in using the full email address. Never commit these credentials.
 - No database migration or live account modification is required by the UI update.
+
+## AWS hosting
+
+The AWS deployment and GitHub release workflow are documented in [docs/AWS_DEPLOYMENT.md](docs/AWS_DEPLOYMENT.md). Production uses one HTTPS origin, a private PostgreSQL container, and secrets stored only on the server. AWS Free plan credits expire; see the deployment guide before provisioning.

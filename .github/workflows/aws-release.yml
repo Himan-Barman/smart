@@ -1,0 +1,54 @@
+name: Build AWS release
+on:
+  push:
+    branches: [main]
+    paths: ['frontend/**', 'backend/**', 'deploy/aws/**', 'Dockerfile', '.dockerignore', '.github/workflows/aws-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: aws-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            backend/package-lock.json
+      - run: npm --prefix frontend ci && npm --prefix backend ci
+      - run: node --test frontend/tests/*.test.cjs && npm --prefix backend test
+      - name: Build production image
+        run: docker build --tag smart-campus:${{ github.sha }} .
+      - name: Verify migrations and runtime against PostgreSQL
+        run: |
+          docker network create smart-smoke
+          docker run -d --name smoke-db --network smart-smoke -e POSTGRES_PASSWORD=ci-only-password -e POSTGRES_DB=smart postgres:16-bookworm
+          for i in $(seq 1 30); do docker exec smoke-db pg_isready -U postgres && break; sleep 2; done
+          printf '%s\n' 'DATABASE_URL=postgresql://postgres:ci-only-password@smoke-db:5432/smart' 'DIRECT_URL=postgresql://postgres:ci-only-password@smoke-db:5432/smart' 'JWT_SECRET=ci-only-secret-not-for-production-1234' > smoke.env
+          docker run --rm --network smart-smoke --env-file smoke.env smart-campus:${{ github.sha }} node node_modules/prisma/build/index.js migrate deploy
+          docker run -d --name smoke-app --network smart-smoke --env-file smoke.env -p 4000:4000 smart-campus:${{ github.sha }}
+          for i in $(seq 1 30); do if curl -fsS http://localhost:4000/ready; then break; fi; sleep 2; done
+          curl -fsS http://localhost:4000/ready
+          curl -fsS http://localhost:4000/ | grep -q '<!doctype html>'
+      - name: Package tested image
+        run: |
+          docker save smart-campus:${{ github.sha }} | gzip -1 > smart-campus-image.tar.gz
+          sha256sum smart-campus-image.tar.gz > SHA256SUMS
+      - name: Publish immutable release for AWS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          gh release create "aws-${RELEASE_SHA}" smart-campus-image.tar.gz SHA256SUMS \
+            --target "$RELEASE_SHA" --title "AWS release ${RELEASE_SHA:0:7}" \
+            --notes "Production image built and tested by GitHub Actions. The AWS updater checks this release every five minutes. Database credentials are stored only on the server."
