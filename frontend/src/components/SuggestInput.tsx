@@ -21,12 +21,13 @@ interface SuggestInputProps {
   disabled?: boolean;
   emptyText?: string;
   hintLabel?: string;
+  inputId?: string;
 }
 
 const SuggestInput: React.FC<SuggestInputProps> = ({
   options, value, onSelect, onChange, icon,
   placeholder = 'Search…', disabled, emptyText = 'No options available',
-  hintLabel = 'options',
+  hintLabel = 'options', inputId,
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -71,6 +72,7 @@ const SuggestInput: React.FC<SuggestInputProps> = ({
       <div className={`sm__input-wrap ${open ? 'sm__input-wrap--focused' : ''}`}>
         <span className="sm__input-icon">{icon}</span>
         <input
+          id={inputId}
           ref={inputRef}
           value={open ? query : value}
           onFocus={handleFocus}

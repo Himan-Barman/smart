@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import type { Department, RegisteredPerson, UserRole } from '../../types';
 import SuggestInput, { type SuggestOption } from '../../components/SuggestInput';
 import { getInitials, getAvatarGradient, formatDate } from './constants';
 import {
   Users, GraduationCap, User as UserIcon, ShieldCheck, Clock,
-  Building2, UserPlus, MoreVertical, Eye, Pencil,
-  KeyRound, Trash2, Mail, CheckCircle, X, ChevronLeft, ChevronRight,
+  Building2, BookOpen, UserPlus, MoreVertical, Eye, Pencil,
+  KeyRound, Trash2, Mail, CheckCircle, AlertCircle, X, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { ConfirmDialog } from '../../components/ui';
 import type { UserStats } from './constants';
@@ -164,6 +164,7 @@ export const AddUserModal: React.FC<{
   saving?: boolean;
 }> = ({ departments, onSubmit, onClose, initialPerson, error, saving }) => {
   const isEdit = Boolean(initialPerson);
+  const titleId = useId();
   const [f, setF] = useState({
     name: initialPerson?.name ?? '',
     email: initialPerson?.email ?? '',
@@ -176,6 +177,13 @@ export const AddUserModal: React.FC<{
     subjects: initialPerson?.subjects?.join(', ') ?? '',
   });
   const [localError, setLocalError] = useState('');
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !saving) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, saving]);
   const departmentOptions = useMemo<SuggestOption[]>(() => (
     departments.map((department) => ({
       id: department.id,
@@ -205,6 +213,10 @@ export const AddUserModal: React.FC<{
   };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!f.email.trim().toLowerCase().endsWith('@technoindiaeducation.com')) {
+      setLocalError('Use an @technoindiaeducation.com email address.');
+      return;
+    }
     if (!selectedDepartment) {
       setLocalError(departments.length > 0
         ? 'Select a department from the Departments page list.'
@@ -235,18 +247,33 @@ export const AddUserModal: React.FC<{
     onSubmit(person);
   };
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
-        <div className="modal__header"><h3>{isEdit ? 'Edit User' : 'Add User'}</h3><button className="modal__close" onClick={onClose}><X size={18}/></button></div>
-        <form className="modal__form" onSubmit={submit}>
-          {(localError || error) && <div className="auth-err">{localError || error}</div>}
+    <div className="modal-overlay um-user-modal-overlay" onClick={() => { if (!saving) onClose(); }}>
+      <div className="modal um-user-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={e => e.stopPropagation()}>
+        <div className="um-user-modal__header">
+          <span className="um-user-modal__icon"><UserPlus size={20} aria-hidden="true" /></span>
+          <div className="um-user-modal__heading"><h3 id={titleId}>{isEdit ? 'Edit user' : 'Add a campus user'}</h3><p>{isEdit ? 'Update this directory record.' : 'Add a person to the directory before they activate their account.'}</p></div>
+          <button type="button" className="modal__close" onClick={onClose} disabled={saving} aria-label="Close"><X size={18}/></button>
+        </div>
+        <form className="um-user-modal__form" onSubmit={submit}>
+          <div className="um-user-modal__body">
+          {(localError || error) && <div className="um-user-modal__error" role="alert"><AlertCircle size={16} aria-hidden="true" />{localError || error}</div>}
+          <fieldset className="um-user-modal__roles" disabled={isEdit || saving}>
+            <legend>Account type</legend>
+            <label className={f.role === 'student' ? 'is-selected' : ''}><input type="radio" name="user-role" value="student" checked={f.role === 'student'} onChange={() => setF(v=>({...v,role:'student'}))}/><GraduationCap size={19} aria-hidden="true"/><span><strong>Student</strong><small>Enrollment record</small></span></label>
+            <label className={f.role === 'teacher' ? 'is-selected' : ''}><input type="radio" name="user-role" value="teacher" checked={f.role === 'teacher'} onChange={() => setF(v=>({...v,role:'teacher'}))}/><UserIcon size={19} aria-hidden="true"/><span><strong>Faculty</strong><small>Teaching record</small></span></label>
+          </fieldset>
+          <div className="um-user-modal__section"><h4>Identity</h4><p>Use the details assigned by the institution.</p></div>
           <div className="form-row">
-            <div className="form-group"><label>Full Name</label><input required value={f.name} onChange={e => setF(v=>({...v,name:e.target.value}))}/></div>
-            <div className="form-group"><label>Email</label><input type="email" required value={f.email} onChange={e => setF(v=>({...v,email:e.target.value}))}/></div>
+            <div className="form-group"><label htmlFor="um-user-name">Full name</label><input id="um-user-name" autoFocus required autoComplete="name" placeholder="e.g. Ananya Sharma" value={f.name} onChange={e => {setLocalError('');setF(v=>({...v,name:e.target.value}));}}/></div>
+            <div className="form-group"><label htmlFor="um-user-email">Institutional email</label><input id="um-user-email" type="email" required autoComplete="email" placeholder="name@technoindiaeducation.com" value={f.email} onChange={e => {setLocalError('');setF(v=>({...v,email:e.target.value}));}}/><small>Only @technoindiaeducation.com addresses can activate.</small></div>
           </div>
           <div className="form-row">
-            <div className="form-group"><label>Role</label><select value={f.role} disabled={isEdit} onChange={e => setF(v=>({...v,role:e.target.value as UserRole}))}><option value="student">Student</option><option value="teacher">Faculty</option></select></div>
-            <div className="form-group"><label>Department</label>
+            <div className="form-group"><label htmlFor="um-user-identifier">{f.role==='student'?'University ID':'Employee ID'}</label><input id="um-user-identifier" required disabled={isEdit} inputMode="numeric" maxLength={12} pattern="\d{12}" title="Enter the 12-digit ID used during activation" placeholder="12 digits" value={f.identifier} onChange={e => setF(v=>({...v,identifier:e.target.value.replace(/\D/g, '').slice(0, 12)}))}/><small>Must match the ID used during activation.</small></div>
+            <div className="form-group"><label htmlFor="um-user-phone">Phone <span className="um-user-modal__optional">Optional</span></label><input id="um-user-phone" type="tel" autoComplete="tel" placeholder="Phone number" value={f.phone} onChange={e => setF(v=>({...v,phone:e.target.value}))}/></div>
+          </div>
+          <div className="um-user-modal__section"><h4>Academic details</h4><p>Associate the person with a department.</p></div>
+          <div className="form-row">
+            <div className="form-group"><label htmlFor="um-user-department">Department</label>
               <div className="um-department-picker">
                 <SuggestInput
                   options={departmentOptions}
@@ -257,6 +284,7 @@ export const AddUserModal: React.FC<{
                   placeholder={departments.length > 0 ? 'Search department' : 'No departments available'}
                   emptyText="No departments found"
                   hintLabel="departments"
+                  inputId="um-user-department"
                 />
               </div>
               {selectedDepartment && (
@@ -266,12 +294,12 @@ export const AddUserModal: React.FC<{
                 </div>
               )}
             </div>
+            {f.role==='student' && <div className="form-group"><label htmlFor="um-user-semester">Semester <span className="um-user-modal__optional">Optional</span></label><input id="um-user-semester" type="number" min="1" max={selectedDepartment?.totalSemesters ?? 16} placeholder="Select semester" value={f.semester} onChange={e => setF(v=>({...v,semester:e.target.value}))}/></div>}
+            {f.role==='teacher' && <div className="form-group"><label htmlFor="um-user-subjects">Subjects <span className="um-user-modal__optional">Optional</span></label><input id="um-user-subjects" placeholder="Separate subjects with commas" value={f.subjects} onChange={e => setF(v=>({...v,subjects:e.target.value}))}/></div>}
           </div>
-          <div className="form-group"><label>{f.role==='student'?'Enrollment No':'Employee ID'}</label><input required disabled={isEdit} pattern="\d{12}" title="Use the 12-digit university ID used during signup" value={f.identifier} onChange={e => setF(v=>({...v,identifier:e.target.value.replace(/\D/g, '').slice(0, 12)}))}/></div>
-          {f.role==='student' && <div className="form-row"><div className="form-group"><label>Semester</label><input type="number" min="1" max={selectedDepartment?.totalSemesters ?? 16} value={f.semester} onChange={e => setF(v=>({...v,semester:e.target.value}))}/></div><div className="form-group"><label>Course</label><input value={selectedDepartment?.course ?? f.course} readOnly placeholder="Select department first"/></div></div>}
-          {f.role==='teacher' && <div className="form-group"><label>Subjects (comma-separated)</label><input value={f.subjects} onChange={e => setF(v=>({...v,subjects:e.target.value}))}/></div>}
-          <div className="form-group"><label>Phone</label><input value={f.phone} onChange={e => setF(v=>({...v,phone:e.target.value}))}/></div>
-          <button type="submit" className="btn btn--primary btn--full" disabled={saving}><UserPlus size={16}/> {saving ? 'Saving...' : isEdit ? 'Save User' : 'Add User'}</button>
+          {f.role==='student' && selectedDepartment && <div className="um-user-modal__course"><BookOpen size={16} aria-hidden="true"/><span>Course</span><strong>{selectedDepartment.course}</strong></div>}
+          </div>
+          <div className="um-user-modal__footer"><span>Users activate their own account with an email code.</span><div><button type="button" className="btn btn--outline" onClick={onClose} disabled={saving}>Cancel</button><button type="submit" className="btn btn--primary" disabled={saving}><UserPlus size={16}/> {saving ? 'Saving...' : isEdit ? 'Save changes' : 'Add user'}</button></div></div>
         </form>
       </div>
     </div>

@@ -233,6 +233,75 @@
 }
 
 /* Department selector in add/edit modal */
+.um-user-modal {
+  max-width: 760px;
+  max-height: min(90dvh, 850px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.um-user-modal__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 22px 26px 20px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.um-user-modal__icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  color: var(--color-primary-btn);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  flex: none;
+}
+
+.um-user-modal__heading { flex: 1; min-width: 0; }
+.um-user-modal__heading h3 { margin: 1px 0 4px; font-size: 20px; line-height: 1.25; color: var(--color-text-primary); }
+.um-user-modal__heading p { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.45; }
+.um-user-modal__form { display: flex; flex-direction: column; min-height: 0; }
+.um-user-modal__body { padding: 24px 26px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+.um-user-modal__error { display: flex; align-items: flex-start; gap: 9px; padding: 11px 13px; border-radius: 10px; background: var(--color-danger-subtle, #fdf0ee); color: var(--color-danger, #a53b32); font-size: 13px; }
+.um-user-modal__error svg { flex: none; margin-top: 1px; }
+.um-user-modal__roles { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.um-user-modal__roles legend { padding: 0 0 9px; font-size: 12px; font-weight: 700; color: var(--color-text-secondary); }
+.um-user-modal__roles label { display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 12px; cursor: pointer; color: var(--color-text-secondary); background: var(--color-surface); transition: border-color 150ms, background 150ms; }
+.um-user-modal__roles label.is-selected { border-color: var(--color-primary-btn); background: var(--color-surface-subtle); color: var(--color-primary-btn); }
+.um-user-modal__roles label:focus-within { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
+.um-user-modal__roles input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.um-user-modal__roles label > svg { flex: none; }
+.um-user-modal__roles label span { display: flex; flex-direction: column; gap: 2px; }
+.um-user-modal__roles strong { color: var(--color-text-primary); font-size: 13px; }
+.um-user-modal__roles small { color: var(--color-text-secondary); font-size: 11px; }
+.um-user-modal__section { padding-top: 4px; }
+.um-user-modal__section h4 { margin: 0 0 3px; font-size: 13px; color: var(--color-text-primary); }
+.um-user-modal__section p { margin: 0; font-size: 12px; color: var(--color-text-secondary); }
+.um-user-modal .form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.um-user-modal .form-group { min-width: 0; }
+.um-user-modal .form-group input { width: 100%; }
+.um-user-modal .form-group small { color: var(--color-text-secondary); font-size: 11px; line-height: 1.4; }
+.um-user-modal__optional { color: var(--color-text-secondary); font-weight: 400; }
+.um-user-modal__course { display: flex; align-items: center; gap: 9px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface-subtle); padding: 10px 12px; font-size: 12px; color: var(--color-text-secondary); }
+.um-user-modal__course strong { margin-left: auto; color: var(--color-text-primary); font-size: 12px; text-align: right; }
+.um-user-modal__footer { padding: 16px 26px; border-top: 1px solid var(--color-divider); display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--color-surface-elevated); }
+.um-user-modal__footer > span { color: var(--color-text-secondary); font-size: 11px; line-height: 1.35; max-width: 230px; }
+.um-user-modal__footer > div { display: flex; justify-content: flex-end; gap: 9px; }
+
+@media (max-width: 640px) {
+  .um-user-modal { max-height: calc(100dvh - 20px); }
+  .um-user-modal__header { padding: 18px 18px 16px; }
+  .um-user-modal__body { padding: 18px; gap: 16px; }
+  .um-user-modal .form-row { grid-template-columns: 1fr; gap: 15px; }
+  .um-user-modal__footer { padding: 14px 18px; flex-direction: column; align-items: stretch; }
+  .um-user-modal__footer > span { max-width: none; }
+  .um-user-modal__footer > div > button { flex: 1; }
+}
+
 .um-department-picker {
   position: relative;
 }
