@@ -164,6 +164,8 @@ export const AddUserModal: React.FC<{
   saving?: boolean;
 }> = ({ departments, onSubmit, onClose, initialPerson, error, saving }) => {
   const isEdit = Boolean(initialPerson);
+  const emailDomain = '@technoindiaeducation.com';
+  const useFixedEmailDomain = !isEdit || Boolean(initialPerson?.email.toLowerCase().endsWith(emailDomain));
   const titleId = useId();
   const [f, setF] = useState({
     name: initialPerson?.name ?? '',
@@ -177,6 +179,9 @@ export const AddUserModal: React.FC<{
     subjects: initialPerson?.subjects?.join(', ') ?? '',
   });
   const [localError, setLocalError] = useState('');
+  const emailLocalPart = f.email.toLowerCase().endsWith(emailDomain)
+    ? f.email.slice(0, -emailDomain.length)
+    : f.email;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !saving) onClose();
@@ -213,7 +218,7 @@ export const AddUserModal: React.FC<{
   };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!f.email.trim().toLowerCase().endsWith('@technoindiaeducation.com')) {
+    if (!/^[^\s@]+@technoindiaeducation\.com$/.test(f.email.trim().toLowerCase())) {
       setLocalError('Use an @technoindiaeducation.com email address.');
       return;
     }
@@ -265,12 +270,20 @@ export const AddUserModal: React.FC<{
           <div className="um-user-modal__section"><h4>Identity</h4><p>Use the details assigned by the institution.</p></div>
           <div className="form-row">
             <div className="form-group"><label htmlFor="um-user-name">Full name</label><input id="um-user-name" autoFocus required autoComplete="name" placeholder="e.g. Ananya Sharma" value={f.name} onChange={e => {setLocalError('');setF(v=>({...v,name:e.target.value}));}}/></div>
-            <div className="form-group"><label htmlFor="um-user-email">Institutional email</label><input id="um-user-email" type="email" required autoComplete="email" placeholder="name@technoindiaeducation.com" value={f.email} onChange={e => {setLocalError('');setF(v=>({...v,email:e.target.value}));}}/><small>Only @technoindiaeducation.com addresses can activate.</small></div>
-          </div>
-          <div className="form-row">
             <div className="form-group"><label htmlFor="um-user-identifier">{f.role==='student'?'University ID':'Employee ID'}</label><input id="um-user-identifier" required disabled={isEdit} inputMode="numeric" maxLength={12} pattern="\d{12}" title="Enter the 12-digit ID used during activation" placeholder="12 digits" value={f.identifier} onChange={e => setF(v=>({...v,identifier:e.target.value.replace(/\D/g, '').slice(0, 12)}))}/><small>Must match the ID used during activation.</small></div>
-            <div className="form-group"><label htmlFor="um-user-phone">Phone <span className="um-user-modal__optional">Optional</span></label><input id="um-user-phone" type="tel" autoComplete="tel" placeholder="Phone number" value={f.phone} onChange={e => setF(v=>({...v,phone:e.target.value}))}/></div>
           </div>
+          <div className="form-group"><label htmlFor="um-user-email">Institutional email</label>
+            {useFixedEmailDomain ? (
+              <div className="um-user-modal__email-field">
+                <input id="um-user-email" type="text" required inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} pattern="[^@\s]+" placeholder="name" aria-describedby="um-user-email-hint" value={emailLocalPart} onChange={e => {setLocalError('');const localPart=e.target.value.replace(/@technoindiaeducation\.com$/i, '');setF(v=>({...v,email:localPart ? `${localPart}${emailDomain}` : ''}));}}/>
+                <span aria-hidden="true">{emailDomain}</span>
+              </div>
+            ) : (
+              <input id="um-user-email" type="email" required autoComplete="email" aria-describedby="um-user-email-hint" value={f.email} onChange={e => {setLocalError('');setF(v=>({...v,email:e.target.value}));}}/>
+            )}
+            <small id="um-user-email-hint">{useFixedEmailDomain ? 'The domain is added automatically for account activation.' : 'Use a @technoindiaeducation.com address for account activation.'}</small>
+          </div>
+          <div className="form-group"><label htmlFor="um-user-phone">Phone <span className="um-user-modal__optional">Optional</span></label><input id="um-user-phone" type="tel" autoComplete="tel" placeholder="Phone number" value={f.phone} onChange={e => setF(v=>({...v,phone:e.target.value}))}/></div>
           <div className="um-user-modal__section"><h4>Academic details</h4><p>Associate the person with a department.</p></div>
           <div className="form-row">
             <div className="form-group"><label htmlFor="um-user-department">Department</label>

@@ -285,6 +285,11 @@
 .um-user-modal .form-group { min-width: 0; }
 .um-user-modal .form-group input { width: 100%; }
 .um-user-modal .form-group small { color: var(--color-text-secondary); font-size: 11px; line-height: 1.4; }
+.um-user-modal__email-field { display: flex; align-items: stretch; min-height: var(--control-height-md); overflow: hidden; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); transition: border-color var(--transition-fast), box-shadow var(--transition-fast); }
+.um-user-modal__email-field:focus-within { border-color: var(--color-border-focus); box-shadow: var(--focus-ring); }
+.um-user-modal .um-user-modal__email-field input,
+.um-user-modal .um-user-modal__email-field input:focus { flex: 1; min-width: 0; width: 100%; min-height: calc(var(--control-height-md) - 2px); border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.um-user-modal__email-field span { display: flex; align-items: center; flex: none; padding: 0 11px; border-left: 1px solid var(--color-border); background: var(--color-surface-subtle); color: var(--color-text-secondary); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .um-user-modal__optional { color: var(--color-text-secondary); font-weight: 400; }
 .um-user-modal__course { display: flex; align-items: center; gap: 9px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface-subtle); padding: 10px 12px; font-size: 12px; color: var(--color-text-secondary); }
 .um-user-modal__course strong { margin-left: auto; color: var(--color-text-primary); font-size: 12px; text-align: right; }
