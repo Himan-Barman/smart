@@ -2217,17 +2217,33 @@
   }
 
   .att-hero__stats {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .att-stat {
+    min-width: 0;
+    min-height: 108px;
+    padding: 12px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 7px;
     border-right: none;
     border-bottom: 1px solid var(--color-divider);
   }
 
-  .att-stat:last-child {
+  .att-stat:nth-child(odd) {
+    border-right: 1px solid var(--color-divider);
+  }
+
+  .att-stat:nth-last-child(-n+2) {
     border-bottom: none;
   }
+
+  .att-stat__icon { width: 30px; height: 30px; }
+  .att-stat__copy { min-width: 0; }
+  .att-stat__copy strong { font-size: 19px; }
+  .att-stat__copy span { font-size: 10.5px; line-height: 1.25; overflow-wrap: anywhere; }
 
   .attendance-panel__head,
   .attendance-manual-toolbar,

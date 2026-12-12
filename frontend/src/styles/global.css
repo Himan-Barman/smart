@@ -792,6 +792,23 @@ p {
   max-width: 340px;
 }
 
+.admissions-search {
+  min-width: 0;
+  flex: 0 1 320px;
+}
+
+.academics-search {
+  min-width: 0;
+  flex: 0 1 320px;
+}
+
+.profile-page__actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .page__search {
   display: flex;
   align-items: center;

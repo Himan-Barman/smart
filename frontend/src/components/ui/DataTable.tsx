@@ -100,6 +100,7 @@ export function DataTable<T extends { id: string }>({
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
+  const sortableColumns = columns.filter((col) => col.sortable && col.sortValue);
 
   const sortedData = useMemo(() => {
     if (!sortKey) return data;
@@ -150,6 +151,31 @@ export function DataTable<T extends { id: string }>({
 
   return (
     <div className="ui-table-wrap">
+      {sortableColumns.length > 0 ? (
+        <div className="ui-table-mobile-sort">
+          <select
+            aria-label="Sort records by"
+            value={sortKey ?? ''}
+            onChange={(event) => {
+              setSortKey(event.target.value || null);
+              setSortDir('asc');
+              setPage(1);
+            }}
+          >
+            <option value="">Sort records</option>
+            {sortableColumns.map((col) => <option key={col.key} value={col.key}>{col.header}</option>)}
+          </select>
+          <button
+            type="button"
+            disabled={!sortKey}
+            onClick={() => { setSortDir((dir) => dir === 'asc' ? 'desc' : 'asc'); setPage(1); }}
+            aria-label={sortDir === 'asc' ? 'Sort descending' : 'Sort ascending'}
+          >
+            {sortDir === 'asc' ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
+            {sortDir === 'asc' ? 'Ascending' : 'Descending'}
+          </button>
+        </div>
+      ) : null}
       <div className="ui-table-scroll">
         <table className="ui-table">
           {caption ? <caption className="sr-only">{caption}</caption> : null}
@@ -188,7 +214,7 @@ export function DataTable<T extends { id: string }>({
             {pageData.map((row) => (
               <tr key={row.id}>
                 {columns.map((col) => (
-                  <td key={col.key}>{col.render(row)}</td>
+                  <td key={col.key} data-label={col.header}>{col.render(row)}</td>
                 ))}
               </tr>
             ))}

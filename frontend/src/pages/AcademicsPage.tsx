@@ -562,7 +562,7 @@ const AcademicsPage: React.FC = () => {
           onChange={(id) => setActiveTab(id as typeof activeTab)}
           ariaLabel="Academic workflows"
         />
-        <div style={{ minWidth: 240, flex: '0 1 320px' }}>
+        <div className="academics-search">
           <SearchInput
             value={search}
             onChange={setSearch}

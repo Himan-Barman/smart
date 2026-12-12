@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import AuthSplitShell from '../components/AuthSplitShell';
 
-const EMAIL_DOMAIN = '@university.edu';
+const EMAIL_DOMAIN = '@technoindiaeducation.com';
 
 const DEMO_ROLES: Array<{
   role: UserRole;
@@ -111,7 +111,7 @@ const LoginPage: React.FC = () => {
               <input
                 id={userFieldId}
                 type="text"
-                placeholder="rahul or rahul@university.edu"
+                placeholder="Username or institutional email"
                 value={username}
                 onChange={(e) => setUsername(e.target.value.replace(/\s/g, ''))}
                 autoComplete="username"
@@ -124,6 +124,7 @@ const LoginPage: React.FC = () => {
                 </span>
               ) : null}
             </div>
+            {!username.includes('@') && <small className="auth-field__hint auth-field__domain-hint">{EMAIL_DOMAIN} is added to usernames automatically.</small>}
           </div>
 
           <div className="auth-field">

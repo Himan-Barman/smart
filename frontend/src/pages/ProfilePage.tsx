@@ -67,7 +67,7 @@ const ProfilePage: React.FC = () => {
           <h2 className="page__title">User Profile</h2>
           <p className="page__subtitle">Manage your personal information and preferences.</p>
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <div className="profile-page__actions">
           <Button
             variant="outline"
             leftIcon={<LogOut size={16} />}

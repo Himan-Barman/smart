@@ -199,7 +199,7 @@ const AdmissionsPage: React.FC = () => {
             </button>
           ))}
         </div>
-        <div style={{ minWidth: 240, flex: '0 1 320px' }}>
+        <div className="admissions-search">
           <SearchInput
             value={search}
             onChange={setSearch}

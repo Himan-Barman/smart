@@ -425,6 +425,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         return;
       }
       persistPage(routePage);
+      setNavTrail([]);
       setCurrentPageInternal(routePage);
     };
 

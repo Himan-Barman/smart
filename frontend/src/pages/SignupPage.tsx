@@ -109,6 +109,7 @@ const SignupPage: React.FC = () => {
                 <span className="auth-domain-suffix">{EMAIL_DOMAIN}</span>
               ) : null}
             </div>
+            {!username.includes('@') && <small className="auth-field__hint auth-field__domain-hint">{EMAIL_DOMAIN} is added to usernames automatically.</small>}
           </div>
 
           <div className="auth-field">
