@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
+import { ConfirmDialog } from '../../components/ui';
 import { api } from '../../api';
 import type { Department, RegisteredPerson, UserRole } from '../../types';
 import Papa from 'papaparse';
@@ -17,7 +18,16 @@ const normalizeLookup = (value: string): string => value.trim().toLowerCase();
 const departmentDisplay = (department: Department): string => `${department.name} (${department.code})`;
 
 const AdminUploadPage: React.FC = () => {
-  const { registeredPersons, registeredUsers, uploadPersons, removeRegisteredPerson, refreshAdminData } = useAuth();
+  const {
+    registeredPersons,
+    registeredUsers,
+    isDemoSession,
+    uploadPersons,
+    addRegisteredPersonLocal,
+    updateRegisteredPersonLocal,
+    removeRegisteredPerson,
+    refreshAdminData,
+  } = useAuth();
   const { departments } = useApp();
   const [stats, setStats] = useState<UserStats>({ totalUsers: 0, registeredAccounts: 0, students: 0, teachers: 0, verified: 0, pendingVerification: 0, departmentCount: 0, recentlyAdded: 0 });
   const [search, setSearch] = useState('');
@@ -27,6 +37,7 @@ const AdminUploadPage: React.FC = () => {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showAdd, setShowAdd] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [bulkDeleteTargets, setBulkDeleteTargets] = useState<RegisteredPerson[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<RegisteredPerson | null>(null);
   const [editTarget, setEditTarget] = useState<RegisteredPerson | null>(null);
   const [viewTarget, setViewTarget] = useState<RegisteredPerson | null>(null);
@@ -64,6 +75,7 @@ const AdminUploadPage: React.FC = () => {
   useEffect(() => {
     let active = true;
     setStats(derivedStats);
+    if (isDemoSession) return () => { active = false; };
     api.users.getStats()
       .then((nextStats) => {
         if (active) setStats(nextStats);
@@ -75,7 +87,7 @@ const AdminUploadPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [derivedStats]);
+  }, [derivedStats, isDemoSession]);
 
   // Departments are managed from the admin Departments page and reused here.
   const departmentByLookup = useMemo(() => {
@@ -185,9 +197,11 @@ const AdminUploadPage: React.FC = () => {
   };
 
   const deleteManagedUser = async (person: RegisteredPerson) => {
-    const account = registeredUsers.find((user) => user.email.toLowerCase() === person.email.toLowerCase());
-    if (account) {
-      await api.users.deleteAccount(account.id);
+    if (!isDemoSession) {
+      const account = registeredUsers.find((user) => user.email.toLowerCase() === person.email.toLowerCase());
+      if (account) {
+        await api.users.deleteAccount(account.id);
+      }
     }
     await removeRegisteredPerson(person.id);
     await refreshAdminData();
@@ -202,7 +216,11 @@ const AdminUploadPage: React.FC = () => {
     if (!resetTarget) return;
     setResetLoading(true);
     try {
-      // Find if user has an account
+      if (isDemoSession) {
+        setTempPassword(`UMS-${Math.random().toString(36).slice(2, 8).toUpperCase()}`);
+        setResetLoading(false);
+        return;
+      }
       const user = registeredUsers.find(u => u.email === resetTarget.email);
       if (user) { const r = await api.users.resetPassword(user.id); setTempPassword(r.temporaryPassword); }
       else setTempPassword('(User has not created an account yet)');
@@ -211,17 +229,23 @@ const AdminUploadPage: React.FC = () => {
   };
 
   const handleBulkDelete = async () => {
-    for (const id of selected) {
-      const person = registeredPersons.find((candidate) => candidate.id === id);
-      if (person) await deleteManagedUser(person);
+    for (let index = 0; index < bulkDeleteTargets.length; index++) {
+      const person = bulkDeleteTargets[index];
+      await deleteManagedUser(person);
+      setSelected((current) => { const next = new Set(current); next.delete(person.id); return next; });
+      setBulkDeleteTargets(bulkDeleteTargets.slice(index + 1));
     }
-    setSelected(new Set());
   };
 
   const handleAddUser = async (person: RegisteredPerson) => {
     setModalSaving(true);
     setModalError('');
     try {
+      if (isDemoSession) {
+        addRegisteredPersonLocal(person);
+        setShowAdd(false);
+        return;
+      }
       await api.users.createRegisteredPerson(person);
       await refreshAdminData();
       setShowAdd(false);
@@ -237,6 +261,19 @@ const AdminUploadPage: React.FC = () => {
     setModalSaving(true);
     setModalError('');
     try {
+      if (isDemoSession) {
+        updateRegisteredPersonLocal(editTarget.id, {
+          name: person.name,
+          email: person.email,
+          department: person.department,
+          semester: person.semester,
+          course: person.course,
+          subjects: person.subjects,
+          phone: person.phone,
+        });
+        setEditTarget(null);
+        return;
+      }
       await api.users.updateRegisteredPerson(editTarget.id, {
         name: person.name,
         email: person.email,
@@ -288,7 +325,7 @@ const AdminUploadPage: React.FC = () => {
       {selected.size > 0 && (
         <div className="um-bulk-bar">
           <span className="um-bulk-bar__count">{selected.size}</span> selected
-          <button onClick={handleBulkDelete}><Trash2 size={13}/> Delete</button>
+          <button onClick={() => setBulkDeleteTargets(registeredPersons.filter((person) => selected.has(person.id)))}><Trash2 size={13}/> Delete</button>
           <button onClick={() => setSelected(new Set())} className="um-bulk-bar__close"><X size={16}/></button>
         </div>
       )}
@@ -369,6 +406,12 @@ const AdminUploadPage: React.FC = () => {
       {/* Modals */}
       {showAdd && <AddUserModal departments={departments} onSubmit={handleAddUser} onClose={() => setShowAdd(false)} error={modalError} saving={modalSaving}/>}
       {editTarget && <AddUserModal departments={departments} initialPerson={editTarget} onSubmit={handleUpdateUser} onClose={() => setEditTarget(null)} error={modalError} saving={modalSaving}/>}
+      <ConfirmDialog open={bulkDeleteTargets.length > 0} onClose={() => setBulkDeleteTargets([])} onConfirm={handleBulkDelete}
+        title={`Delete ${bulkDeleteTargets.length} selected ${bulkDeleteTargets.length === 1 ? 'user' : 'users'}?`}
+        description="Selected user records and any associated accounts will be removed. These users will lose access. Review the selection before continuing."
+        itemName={`${bulkDeleteTargets.length} ${bulkDeleteTargets.length === 1 ? 'user' : 'users'} selected`}
+        itemDetail={bulkDeleteTargets.slice(0, 4).map((person) => person.name).join(', ') + (bulkDeleteTargets.length > 4 ? ` and ${bulkDeleteTargets.length - 4} more` : '')}
+        confirmLabel="Delete selected" tone="danger" />
       {deleteTarget && <DeleteModal person={deleteTarget} onConfirm={handleDelete} onCancel={() => setDeleteTarget(null)}/>}
       {viewTarget && <ProfileDrawer person={viewTarget} onClose={() => setViewTarget(null)}/>}
       {resetTarget && <ResetPasswordModal person={resetTarget} tempPassword={tempPassword} loading={resetLoading} onConfirm={handleReset} onClose={() => setResetTarget(null)}/>}

@@ -1,23 +1,51 @@
 import React, { useMemo, useState } from 'react';
-import { useApp } from '../context/AppContext';
+import {
+  AlertCircle,
+  ArrowUpRight,
+  BookOpen,
+  Building2,
+  Check,
+  ChevronRight,
+  Clock,
+  Eye,
+  FolderOpen,
+  GraduationCap,
+  Hash,
+  Layers,
+  Pencil,
+  Plus,
+  Shield,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { useApp, useBreadcrumbs, type NavTrailStep } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
+import { courseCategories } from '../data/coursesData';
 import type { Department, DepartmentPayload, DepartmentSubject } from '../types';
 import {
-  Plus, Trash2, X, Check, Building2, BookOpen, Hash,
-  Users, GraduationCap, Layers, Search,
-  ChevronRight, Award, Star, FlaskConical, FolderOpen,
-  Pencil, AlertCircle, Eye,
-} from 'lucide-react';
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  Input,
+  Modal,
+  SearchInput,
+  StatusBadge,
+  Tabs,
+} from '../components/ui';
+import {
+  CourseHero,
+  SUBJECT_TYPE_META,
+  SubjectCurriculumTable,
+  type SubjectType,
+} from '../components/CoursePrimitives';
+import { CAT_ICON_MAP, COURSE_ICON_MAP } from '../utils/courseIconMap';
 
 type SubjectDraft = Omit<DepartmentSubject, 'id'> & { draftId: string; id?: string };
 type SemesterDraft = { semester: number; subjects: SubjectDraft[] };
 type DepartmentForm = Omit<DepartmentPayload, 'semesters'> & { semesters: SemesterDraft[] };
+type CoursesViewTab = 'departments' | 'catalog';
 
-const TYPE_BADGE: Record<DepartmentSubject['type'], { label: string; color: string; icon: React.ReactNode }> = {
-  core: { label: 'Core', color: '#3b6cf5', icon: <BookOpen size={14} /> },
-  elective: { label: 'Elective', color: '#d07a1a', icon: <Star size={14} /> },
-  lab: { label: 'Lab', color: '#1a9d5c', icon: <FlaskConical size={14} /> },
-  project: { label: 'Project', color: '#6c52e8', icon: <Layers size={14} /> },
-};
+const ICON_TONE_CLASSES = ['', 'crs-dept-card__icon--teal', 'crs-dept-card__icon--info', 'crs-dept-card__icon--amber'];
 
 const newDraftId = (): string => `draft-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -82,13 +110,14 @@ const totalCredits = (department: Department): number =>
   );
 
 const DepartmentEditorModal: React.FC<{
+  open: boolean;
   mode: 'add' | 'edit';
   initialDepartment?: Department;
   saving: boolean;
   error: string;
   onClose: () => void;
   onSave: (payload: DepartmentPayload) => Promise<void>;
-}> = ({ mode, initialDepartment, saving, error, onClose, onSave }) => {
+}> = ({ open, mode, initialDepartment, saving, error, onClose, onSave }) => {
   const [form, setForm] = useState<DepartmentForm>(() =>
     initialDepartment ? formFromDepartment(initialDepartment) : emptyForm(),
   );
@@ -163,7 +192,7 @@ const DepartmentEditorModal: React.FC<{
   const submit = async () => {
     const payload = formToPayload(form);
     if (!payload.name || !payload.code || !payload.course || !payload.hod) {
-      setLocalError('Department name, code, course, and HOD are required.');
+      setLocalError('Department name, code, program, and Head of Department are required.');
       return;
     }
 
@@ -181,190 +210,316 @@ const DepartmentEditorModal: React.FC<{
   };
 
   return (
-    <div className="sm-overlay" onClick={onClose}>
-      <div className="sm dp-editor-modal" onClick={(event) => event.stopPropagation()}>
-        <div className="sm__head">
-          <div className="sm__head-left">
-            <div className="sm__head-icon"><Building2 size={18} /></div>
-            <div>
-              <h3>{mode === 'edit' ? 'Edit Department' : 'Add Department'}</h3>
-              <span>{subjectCount} subjects across {form.totalSemesters} semesters</span>
-            </div>
-          </div>
-          <button className="sm__close" onClick={onClose}><X size={18} /></button>
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={mode === 'edit' ? 'Edit Department & Curriculum' : 'Add Academic Department'}
+      subtitle={`${subjectCount} subjects configured across ${form.totalSemesters} semesters`}
+      icon={<Building2 size={18} />}
+      size="xl"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button variant="primary" leftIcon={<Check size={15} />} onClick={() => void submit()} loading={saving}>
+            {mode === 'edit' ? 'Save Changes' : 'Create Department'}
+          </Button>
+        </>
+      }
+    >
+      {activeError ? (
+        <div className="crs-alert" role="alert">
+          <AlertCircle size={15} aria-hidden="true" />
+          <span>{activeError}</span>
         </div>
+      ) : null}
 
-        <div className="sm__body dp-editor-body">
-          {activeError && (
-            <div className="dp-form-error"><AlertCircle size={15} /> {activeError}</div>
-          )}
-
-          <div className="sm__section">
-            <label className="sm__section-label">Department Details</label>
-            <div className="sm__row">
-              <div className="sm__input-wrap">
-                <Building2 size={14} className="sm__input-icon" />
-                <input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Department name" />
-              </div>
-              <div className="sm__input-wrap sm__input-wrap--sm">
-                <Hash size={14} className="sm__input-icon" />
-                <input value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })} placeholder="Code" />
-              </div>
-            </div>
-            <div className="sm__row">
-              <div className="sm__input-wrap">
-                <GraduationCap size={14} className="sm__input-icon" />
-                <input value={form.course} onChange={(event) => setForm({ ...form, course: event.target.value })} placeholder="Program / course" />
-              </div>
-              <div className="sm__input-wrap">
-                <Users size={14} className="sm__input-icon" />
-                <input value={form.hod} onChange={(event) => setForm({ ...form, hod: event.target.value })} placeholder="Head of Department" />
-              </div>
-            </div>
-            <div className="sm__input-wrap sm__input-wrap--sm">
-              <Layers size={14} className="sm__input-icon" />
-              <input type="number" min={1} max={16} value={form.totalSemesters} onChange={(event) => updateTotalSemesters(Number(event.target.value))} />
-            </div>
-          </div>
-
-          <div className="sm__section">
-            <div className="dp-section-inline-head">
-              <label className="sm__section-label">Semester Curriculum</label>
-              <span>{subjectCount} subjects</span>
-            </div>
-            <div className="dept-sems dp-editor-sems">
-              {form.semesters.map((semester) => {
-                const isOpen = expandedSem === semester.semester;
-                const draft = drafts[semester.semester] ?? { name: '', code: '', credits: 3, type: 'core' as const };
-
-                return (
-                  <div key={semester.semester} className={`dept-sem ${isOpen ? 'dept-sem--open' : ''}`}>
-                    <div className="dept-sem__head" role="button" tabIndex={0} onClick={() => setExpandedSem(isOpen ? 0 : semester.semester)}>
-                      <div className="dept-sem__left">
-                        {isOpen ? <FolderOpen size={14} /> : <ChevronRight size={14} />}
-                        <span>Semester {semester.semester}</span>
-                      </div>
-                      <div className="dept-sem__right">
-                        <span className="dept-sem__count">{semester.subjects.length} subjects</span>
-                      </div>
-                    </div>
-
-                    {isOpen && (
-                      <div className="dept-sem__body">
-                        {semester.subjects.length > 0 && (
-                          <table className="dept-table">
-                            <thead>
-                              <tr><th>Subject</th><th>Code</th><th>Credits</th><th>Type</th><th></th></tr>
-                            </thead>
-                            <tbody>
-                              {semester.subjects.map((subject) => (
-                                <tr key={subject.draftId}>
-                                  <td className="dept-table__name"><BookOpen size={12} /> {subject.name}</td>
-                                  <td><code>{subject.code}</code></td>
-                                  <td><Star size={10} /> {subject.credits}</td>
-                                  <td>
-                                    <span className="dept-type-badge" style={{ color: TYPE_BADGE[subject.type].color, background: TYPE_BADGE[subject.type].color + '12' }}>
-                                      {TYPE_BADGE[subject.type].label}
-                                    </span>
-                                  </td>
-                                  <td>
-                                    <button className="dept-table__del" onClick={() => removeSubject(semester.semester, subject.draftId)}>
-                                      <Trash2 size={13} />
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        )}
-
-                        <div className="dp-subject-form">
-                          <div className="sm__input-wrap">
-                            <BookOpen size={14} className="sm__input-icon" />
-                            <input value={draft.name} onChange={(event) => updateSubjectDraft(semester.semester, { name: event.target.value })} placeholder="Subject name" />
-                          </div>
-                          <div className="sm__input-wrap sm__input-wrap--sm">
-                            <Hash size={14} className="sm__input-icon" />
-                            <input value={draft.code} onChange={(event) => updateSubjectDraft(semester.semester, { code: event.target.value.toUpperCase() })} placeholder="Code" />
-                          </div>
-                          <div className="sm__input-wrap sm__input-wrap--sm">
-                            <Award size={14} className="sm__input-icon" />
-                            <input type="number" min={1} max={10} value={draft.credits} onChange={(event) => updateSubjectDraft(semester.semester, { credits: Number(event.target.value) })} />
-                          </div>
-                          <div className="sm__types dp-subject-types">
-                            {(['core', 'elective', 'lab', 'project'] as const).map((type) => {
-                              const active = draft.type === type;
-                              return (
-                                <button
-                                  key={type}
-                                  type="button"
-                                  className={`sm__type ${active ? 'sm__type--active' : ''}`}
-                                  style={active ? { borderColor: TYPE_BADGE[type].color, background: TYPE_BADGE[type].color + '0a', color: TYPE_BADGE[type].color } : {}}
-                                  onClick={() => updateSubjectDraft(semester.semester, { type })}
-                                >
-                                  {TYPE_BADGE[type].icon}
-                                  <span>{TYPE_BADGE[type].label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                          <button type="button" className="btn btn--primary btn--sm" onClick={() => addSubject(semester.semester)}>
-                            <Plus size={13} /> Add
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <div className="sm__foot">
-          <button className="btn btn--ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn--primary" onClick={submit} disabled={saving}>
-            <Check size={16} /> {saving ? 'Saving...' : mode === 'edit' ? 'Save Changes' : 'Add Department'}
-          </button>
+      <div className="crs-editor-section">
+        <span className="crs-editor-section__label">Department Details</span>
+        <div className="crs-editor-grid">
+          <Input
+            label="Department Name"
+            required
+            leftIcon={<Building2 size={14} />}
+            value={form.name}
+            onChange={(event) => setForm({ ...form, name: event.target.value })}
+            placeholder="e.g. Computer Science & Engineering"
+          />
+          <Input
+            label="Department Code"
+            required
+            leftIcon={<Hash size={14} />}
+            value={form.code}
+            onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })}
+            placeholder="e.g. CSE"
+          />
+          <Input
+            label="Degree / Program"
+            required
+            leftIcon={<GraduationCap size={14} />}
+            value={form.course}
+            onChange={(event) => setForm({ ...form, course: event.target.value })}
+            placeholder="e.g. B.Tech CSE"
+          />
+          <Input
+            label="Head of Department"
+            required
+            leftIcon={<Users size={14} />}
+            value={form.hod}
+            onChange={(event) => setForm({ ...form, hod: event.target.value })}
+            placeholder="e.g. Dr. Arvind Mehta"
+          />
+          <Input
+            label="Total Semesters"
+            type="number"
+            min={1}
+            max={16}
+            leftIcon={<Layers size={14} />}
+            value={form.totalSemesters}
+            onChange={(event) => updateTotalSemesters(Number(event.target.value))}
+          />
         </div>
       </div>
-    </div>
+
+      <div className="crs-editor-section">
+        <div className="crs-editor-section__head">
+          <span className="crs-editor-section__label">Semester Curriculum</span>
+          <span className="crs-count-tag">{subjectCount} subjects total</span>
+        </div>
+
+        <div className="crs-sem-list">
+          {form.semesters.map((semester) => {
+            const isOpen = expandedSem === semester.semester;
+            const draft = drafts[semester.semester] ?? { name: '', code: '', credits: 3, type: 'core' as const };
+
+            return (
+              <div key={semester.semester} className={`crs-sem ${isOpen ? 'crs-sem--open' : ''}`}>
+                <button
+                  type="button"
+                  className="crs-sem__head"
+                  aria-expanded={isOpen}
+                  onClick={() => setExpandedSem(isOpen ? 0 : semester.semester)}
+                >
+                  <div className="crs-sem__left">
+                    {isOpen ? <FolderOpen size={15} /> : <ChevronRight size={15} />}
+                    <span>Semester {semester.semester}</span>
+                  </div>
+                  <div className="crs-sem__right">
+                    <span>{semester.subjects.length} subjects</span>
+                  </div>
+                </button>
+
+                {isOpen ? (
+                  <div className="crs-sem__body">
+                    {semester.subjects.length > 0 ? (
+                      <SubjectCurriculumTable
+                        subjects={semester.subjects.map((subject) => ({
+                          key: subject.draftId,
+                          name: subject.name,
+                          code: subject.code,
+                          credits: subject.credits,
+                          type: subject.type,
+                        }))}
+                        onRemove={(draftId) => removeSubject(semester.semester, draftId)}
+                      />
+                    ) : (
+                      <p className="crs-sem__empty">No subjects in Semester {semester.semester} yet.</p>
+                    )}
+
+                    <div className="crs-sub-form">
+                      <Input
+                        placeholder="Subject name"
+                        aria-label={`Semester ${semester.semester} subject name`}
+                        value={draft.name}
+                        onChange={(event) => updateSubjectDraft(semester.semester, { name: event.target.value })}
+                      />
+                      <Input
+                        placeholder="Code"
+                        aria-label={`Semester ${semester.semester} subject code`}
+                        value={draft.code}
+                        onChange={(event) =>
+                          updateSubjectDraft(semester.semester, { code: event.target.value.toUpperCase() })
+                        }
+                      />
+                      <Input
+                        type="number"
+                        min={1}
+                        max={10}
+                        aria-label={`Semester ${semester.semester} subject credits`}
+                        value={draft.credits}
+                        onChange={(event) =>
+                          updateSubjectDraft(semester.semester, { credits: Number(event.target.value) })
+                        }
+                      />
+                      <div className="crs-type-group" role="group" aria-label="Subject type">
+                        {(['core', 'elective', 'lab', 'project'] as const).map((type: SubjectType) => {
+                          const active = draft.type === type;
+                          const meta = SUBJECT_TYPE_META[type];
+                          return (
+                            <button
+                              key={type}
+                              type="button"
+                              className={`crs-type-btn ${active ? 'is-active' : ''}`}
+                              onClick={() => updateSubjectDraft(semester.semester, { type })}
+                            >
+                              {meta.icon}
+                              <span>{meta.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        leftIcon={<Plus size={14} />}
+                        onClick={() => addSubject(semester.semester)}
+                      >
+                        Add
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </Modal>
   );
 };
 
 const DepartmentsPage: React.FC = () => {
   const {
-    departments, addDepartment, updateDepartment, deleteDepartment,
-    setCurrentPage, setSelectedDepartmentId,
+    departments,
+    addDepartment,
+    updateDepartment,
+    deleteDepartment,
+    setCurrentPage,
+    setSelectedDepartmentId,
+    setSelectedCourseKey,
   } = useApp();
+  const { currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'admin';
 
+  const [activeTab, setActiveTab] = useState<CoursesViewTab>('departments');
   const [search, setSearch] = useState('');
+  const [programFilter, setProgramFilter] = useState<string>('all');
+  const [catalogCategoryFilter, setCatalogCategoryFilter] = useState<string>('all');
   const [showEditor, setShowEditor] = useState<{ mode: 'add' | 'edit'; department?: Department } | null>(null);
   const [viewDepartment, setViewDepartment] = useState<Department | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Department | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const totalCatalogCourses = useMemo(
+    () => courseCategories.reduce((sum, category) => sum + category.courses.length, 0),
+    [],
+  );
+
+  const uniquePrograms = useMemo(
+    () => Array.from(new Set(departments.map((d) => d.course).filter(Boolean))),
+    [departments],
+  );
+
+  useBreadcrumbs(
+    (() => {
+      const resetRoot = () => {
+        setViewDepartment(null);
+        setShowEditor(null);
+        setSearch('');
+        setProgramFilter('all');
+        setCatalogCategoryFilter('all');
+      };
+      if (showEditor) {
+        return [
+          { label: 'Courses', onClick: resetRoot },
+          {
+            label:
+              showEditor.mode === 'edit' && showEditor.department
+                ? `Edit ${showEditor.department.code}`
+                : 'Add Department',
+          },
+        ];
+      }
+      if (viewDepartment) {
+        return [
+          { label: 'Courses', onClick: () => setViewDepartment(null) },
+          { label: `${viewDepartment.name} (${viewDepartment.code})` },
+        ];
+      }
+      const trimmed = search.trim();
+      const steps: NavTrailStep[] = [
+        { label: 'Courses', onClick: resetRoot },
+        {
+          label: activeTab === 'catalog' ? 'Degree Catalog' : 'Departments',
+          onClick: trimmed ? () => setSearch('') : undefined,
+        },
+      ];
+      if (trimmed) {
+        steps.push({ label: `Filter: ${trimmed}` });
+      }
+      return steps;
+    })(),
+    [showEditor, viewDepartment, search, activeTab],
+  );
+
   const filteredDepartments = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return departments;
-    return departments.filter((department) =>
-      department.name.toLowerCase().includes(query) ||
-      department.code.toLowerCase().includes(query) ||
-      department.course.toLowerCase().includes(query) ||
-      department.hod.toLowerCase().includes(query),
-    );
-  }, [departments, search]);
+    return departments.filter((department) => {
+      if (programFilter !== 'all' && department.course !== programFilter) return false;
+      if (!query) return true;
+      return (
+        department.name.toLowerCase().includes(query) ||
+        department.code.toLowerCase().includes(query) ||
+        department.course.toLowerCase().includes(query) ||
+        department.hod.toLowerCase().includes(query)
+      );
+    });
+  }, [departments, programFilter, search]);
 
-  const stats = useMemo(() => ({
-    departments: departments.length,
-    programs: new Set(departments.map((department) => department.course)).size,
-    semesters: departments.reduce((sum, department) => sum + department.totalSemesters, 0),
-    subjects: departments.reduce((sum, department) => sum + totalSubjects(department), 0),
-  }), [departments]);
+  const filteredCatalog = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return courseCategories
+      .filter((category) => catalogCategoryFilter === 'all' || category.id === catalogCategoryFilter)
+      .map((category) => ({
+        ...category,
+        courses: query
+          ? category.courses.filter(
+              (course) =>
+                course.name.toLowerCase().includes(query) ||
+                course.abbreviation.toLowerCase().includes(query) ||
+                course.accreditation.toLowerCase().includes(query) ||
+                course.description.toLowerCase().includes(query),
+            )
+          : category.courses,
+      }))
+      .filter((category) => category.courses.length > 0);
+  }, [catalogCategoryFilter, search]);
+
+  const filteredCatalogCount = useMemo(
+    () => filteredCatalog.reduce((sum, category) => sum + category.courses.length, 0),
+    [filteredCatalog],
+  );
+
+  const stats = useMemo(
+    () => ({
+      departments: departments.length,
+      programs: uniquePrograms.length,
+      semesters: departments.reduce((sum, department) => sum + department.totalSemesters, 0),
+      subjects: departments.reduce((sum, department) => sum + totalSubjects(department), 0),
+    }),
+    [departments, uniquePrograms.length],
+  );
 
   const openDetail = (department: Department) => {
     setSelectedDepartmentId(department.id);
     setCurrentPage('department_detail');
+  };
+
+  const openCourseDetail = (categoryId: string, abbreviation: string) => {
+    setSelectedCourseKey(`${categoryId}-${abbreviation}`);
+    setCurrentPage('course_detail');
   };
 
   const saveDepartment = async (payload: DepartmentPayload) => {
@@ -385,160 +540,458 @@ const DepartmentsPage: React.FC = () => {
     }
   };
 
-  const removeDepartment = async (department: Department) => {
-    if (!confirm(`Delete ${department.name}?`)) return;
+  const confirmRemoveDepartment = async () => {
+    if (!deleteTarget) return;
     setSaving(true);
     setError('');
     try {
-      await deleteDepartment(department.id);
-      if (viewDepartment?.id === department.id) setViewDepartment(null);
+      await deleteDepartment(deleteTarget.id);
+      if (viewDepartment?.id === deleteTarget.id) setViewDepartment(null);
+      setDeleteTarget(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to delete department');
+      throw err;
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="page dept-page">
-      <div className="dp-hero">
-        <div className="dp-hero__content">
-          <div className="dp-hero__text">
-            <h2><GraduationCap size={28} /> Departments</h2>
-            <p>Manage real departments, programs, semesters, and subject curriculum.</p>
-          </div>
-          <div className="dp-hero__actions">
-            <div className="dp-hero__search">
-              <Search size={16} />
-              <input placeholder="Search departments..." value={search} onChange={(event) => setSearch(event.target.value)} />
-            </div>
-            <button className="btn btn--primary" onClick={() => { setError(''); setShowEditor({ mode: 'add' }); }}>
-              <Plus size={16} /> Add Department
-            </button>
-          </div>
+    <div className="page crs-page">
+      <CourseHero
+        meta={
+          <>
+            <StatusBadge variant="info" label="Courses & Curriculum" icon={<GraduationCap size={13} />} />
+            <span className="crs-hero__tag">
+              {stats.departments} Departments · {totalCatalogCourses} Programs
+            </span>
+          </>
+        }
+        title="Academic Courses & Departments"
+        subtitle={
+          isAdmin
+            ? 'Manage academic departments, semester credit structures, and university degree catalogs.'
+            : 'Browse active university departments, degree programs, and semester-wise syllabi.'
+        }
+        actions={
+          isAdmin ? (
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon={<Plus size={15} />}
+              onClick={() => {
+                setError('');
+                setShowEditor({ mode: 'add' });
+              }}
+            >
+              Add Department
+            </Button>
+          ) : undefined
+        }
+        metrics={[
+          { label: 'Departments', value: stats.departments, icon: <Building2 size={14} /> },
+          { label: 'Programs', value: stats.programs, icon: <GraduationCap size={14} /> },
+          { label: 'Semesters', value: stats.semesters, icon: <Layers size={14} /> },
+          { label: 'Subjects', value: stats.subjects, icon: <BookOpen size={14} /> },
+        ]}
+      />
+
+      {error ? (
+        <div className="crs-alert" role="alert">
+          <AlertCircle size={15} aria-hidden="true" />
+          <span>{error}</span>
         </div>
-        <div className="dp-hero__stats">
-          <div className="dp-hero__stat"><span className="dp-hero__stat-val">{stats.departments}</span><span className="dp-hero__stat-lbl">Departments</span></div>
-          <div className="dp-hero__stat"><span className="dp-hero__stat-val">{stats.programs}</span><span className="dp-hero__stat-lbl">Programs</span></div>
-          <div className="dp-hero__stat"><span className="dp-hero__stat-val">{stats.semesters}</span><span className="dp-hero__stat-lbl">Semesters</span></div>
-          <div className="dp-hero__stat"><span className="dp-hero__stat-val">{stats.subjects}</span><span className="dp-hero__stat-lbl">Subjects</span></div>
+      ) : null}
+
+      <div className="crs-controls">
+        <div className="crs-controls__head">
+          <Tabs
+            ariaLabel="Courses directory views"
+            activeTab={activeTab}
+            onChange={(tab) => {
+              setActiveTab(tab as CoursesViewTab);
+              setSearch('');
+            }}
+            tabs={[
+              {
+                id: 'departments',
+                label: 'Departments & Syllabi',
+                icon: <Building2 size={14} />,
+                badge: departments.length,
+              },
+              {
+                id: 'catalog',
+                label: 'Degree Catalog',
+                icon: <GraduationCap size={14} />,
+                badge: totalCatalogCourses,
+              },
+            ]}
+          />
+          <span className="crs-count-tag">
+            {activeTab === 'departments'
+              ? `${filteredDepartments.length} of ${departments.length} Departments`
+              : `${filteredCatalogCount} of ${totalCatalogCourses} Programs`}
+          </span>
+        </div>
+
+        <div className="crs-toolbar">
+          <div className="crs-toolbar__search">
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder={
+                activeTab === 'departments'
+                  ? 'Search departments, codes, or HOD...'
+                  : 'Search degree programs, codes, or approvals...'
+              }
+              ariaLabel={activeTab === 'departments' ? 'Search departments' : 'Search degree programs'}
+            />
+          </div>
+
+          <div className="crs-toolbar__filters" role="group" aria-label="Category filter">
+            {activeTab === 'departments' ? (
+              <>
+                <button
+                  type="button"
+                  className={`crs-filter-pill ${programFilter === 'all' ? 'is-active' : ''}`}
+                  onClick={() => setProgramFilter('all')}
+                >
+                  All Programs
+                </button>
+                {uniquePrograms.map((prog) => (
+                  <button
+                    key={prog}
+                    type="button"
+                    className={`crs-filter-pill ${programFilter === prog ? 'is-active' : ''}`}
+                    onClick={() => setProgramFilter(prog)}
+                  >
+                    {prog}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={`crs-filter-pill ${catalogCategoryFilter === 'all' ? 'is-active' : ''}`}
+                  onClick={() => setCatalogCategoryFilter('all')}
+                >
+                  {CAT_ICON_MAP.all}
+                  <span>All Tracks</span>
+                </button>
+                {courseCategories.map((category) => (
+                  <button
+                    key={category.id}
+                    type="button"
+                    className={`crs-filter-pill ${catalogCategoryFilter === category.id ? 'is-active' : ''}`}
+                    onClick={() => setCatalogCategoryFilter(category.id)}
+                  >
+                    {CAT_ICON_MAP[category.id]}
+                    <span>{category.title.replace(' Courses', '').replace(' Programs', '')}</span>
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
         </div>
       </div>
 
-      {error && (
-        <div className="dp-page-alert"><AlertCircle size={15} /> {error}</div>
-      )}
+      {activeTab === 'departments' ? (
+        <div className="crs-section">
+          <div className="crs-section__head">
+            <h2 className="crs-section__title">Academic Departments</h2>
+            <span className="crs-count-tag">{filteredDepartments.length} Showing</span>
+          </div>
 
-      {filteredDepartments.length === 0 ? (
-        <div className="dept-empty dp-empty-state">
-          <Building2 size={42} />
-          <h3>{departments.length === 0 ? 'No departments added' : 'No matching departments'}</h3>
-          <p>{departments.length === 0 ? 'Add your first department to make it available across the website.' : 'Try a different search term.'}</p>
-          {departments.length === 0 && (
-            <button className="btn btn--primary" onClick={() => { setError(''); setShowEditor({ mode: 'add' }); }}>
-              <Plus size={16} /> Add Department
-            </button>
+          {filteredDepartments.length === 0 ? (
+            <EmptyState
+              icon={<Building2 size={20} />}
+              title={departments.length === 0 ? 'No departments configured' : 'No matching departments'}
+              description={
+                departments.length === 0
+                  ? 'Add an academic department to set up its semester curriculum and subjects.'
+                  : 'Try adjusting your search query or selected program filter.'
+              }
+              action={
+                departments.length === 0 && isAdmin ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leftIcon={<Plus size={15} />}
+                    onClick={() => {
+                      setError('');
+                      setShowEditor({ mode: 'add' });
+                    }}
+                  >
+                    Add Department
+                  </Button>
+                ) : search || programFilter !== 'all' ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSearch('');
+                      setProgramFilter('all');
+                    }}
+                  >
+                    Clear Filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <div className="crs-dept-grid">
+              {filteredDepartments.map((department, index) => {
+                const subjCount = totalSubjects(department);
+                const credCount = totalCredits(department);
+                const iconTone = ICON_TONE_CLASSES[index % ICON_TONE_CLASSES.length];
+
+                return (
+                  <article key={department.id} className="crs-dept-card">
+                    <div className="crs-dept-card__head">
+                      <div className="crs-dept-card__lead">
+                        <span className={`crs-dept-card__icon ${iconTone}`} aria-hidden="true">
+                          <Building2 size={18} />
+                        </span>
+                        <div className="crs-dept-card__titles">
+                          <h3 className="crs-dept-card__title">{department.name}</h3>
+                          <p className="crs-dept-card__program">{department.course}</p>
+                        </div>
+                      </div>
+                      <span className="crs-dept-card__code">{department.code}</span>
+                    </div>
+
+                    <div className="crs-dept-card__meta">
+                      <div className="crs-dept-meta-cell">
+                        <span>Head of Dept</span>
+                        <strong title={department.hod}>{department.hod}</strong>
+                      </div>
+                      <div className="crs-dept-meta-cell">
+                        <span>Structure</span>
+                        <strong>{department.totalSemesters} Semesters</strong>
+                      </div>
+                      <div className="crs-dept-meta-cell">
+                        <span>Curriculum</span>
+                        <strong>{subjCount} Subjects</strong>
+                      </div>
+                      <div className="crs-dept-meta-cell">
+                        <span>Load</span>
+                        <strong>{credCount} Credits</strong>
+                      </div>
+                    </div>
+
+                    <div className="crs-dept-card__foot">
+                      <div className="crs-dept-card__primary-actions">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          rightIcon={<ChevronRight size={14} />}
+                          onClick={() => openDetail(department)}
+                        >
+                          Syllabus
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          leftIcon={<Eye size={14} />}
+                          onClick={() => setViewDepartment(department)}
+                        >
+                          Preview
+                        </Button>
+                      </div>
+
+                      {isAdmin ? (
+                        <div className="crs-dept-card__admin-actions">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            leftIcon={<Pencil size={14} />}
+                            aria-label={`Edit ${department.name}`}
+                            title={`Edit ${department.name}`}
+                            onClick={() => {
+                              setError('');
+                              setShowEditor({ mode: 'edit', department });
+                            }}
+                          />
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            leftIcon={<Trash2 size={14} />}
+                            aria-label={`Delete ${department.name}`}
+                            title={`Delete ${department.name}`}
+                            disabled={saving}
+                            onClick={() => setDeleteTarget(department)}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           )}
         </div>
       ) : (
-        <div className="dp-managed-grid">
-          {filteredDepartments.map((department, index) => (
-            <article key={department.id} className="dp-managed-card">
-              <div className={`dp-card__gradient dp-card__gradient--${(index % 8) + 1}`}>
-                <div className="dp-card__pattern" />
-                <div className="dp-card__icon-wrap"><Building2 size={26} /></div>
-                <div className="dp-card__code">{department.code}</div>
-              </div>
-              <div className="dp-managed-card__body">
-                <div>
-                  <h3 className="dp-card__title">{department.name}</h3>
-                  <p className="dp-managed-card__course">{department.course}</p>
+        <div className="crs-controls" style={{ gap: 22 }}>
+          {filteredCatalog.length === 0 ? (
+            <EmptyState
+              icon={<GraduationCap size={20} />}
+              title="No matching degree programs"
+              description="Try a different keyword or switch back to all program tracks."
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearch('');
+                    setCatalogCategoryFilter('all');
+                  }}
+                >
+                  Reset Catalog Filter
+                </Button>
+              }
+            />
+          ) : (
+            filteredCatalog.map((category) => (
+              <section key={category.id} className="crs-section">
+                <div className="crs-section__head">
+                  <h2 className="crs-section__title">{category.title}</h2>
+                  <span className="crs-count-tag">{category.courses.length} Programs</span>
                 </div>
-                <div className="dp-managed-card__meta">
-                  <span><Users size={13} /> HOD: {department.hod}</span>
-                  <span><Layers size={13} /> {department.totalSemesters} semesters</span>
-                  <span><BookOpen size={13} /> {totalSubjects(department)} subjects</span>
-                  <span><Award size={13} /> {totalCredits(department)} credits</span>
+                <div className="crs-prog-grid">
+                  {category.courses.map((course) => (
+                    <button
+                      key={`${category.id}-${course.abbreviation}`}
+                      type="button"
+                      className="crs-prog-card"
+                      onClick={() => openCourseDetail(category.id, course.abbreviation)}
+                    >
+                      <div className="crs-prog-card__top">
+                        <span className="crs-prog-card__icon" aria-hidden="true">
+                          {COURSE_ICON_MAP[course.icon] || COURSE_ICON_MAP.default}
+                        </span>
+                        <span className="crs-prog-card__abbr">{course.abbreviation}</span>
+                      </div>
+
+                      <div>
+                        <h3 className="crs-prog-card__title">{course.name}</h3>
+                        <p className="crs-prog-card__desc">{course.description}</p>
+                      </div>
+
+                      <div className="crs-prog-card__specs">
+                        <span>
+                          <Clock size={12} aria-hidden="true" /> {course.duration}
+                        </span>
+                        <span>
+                          <Layers size={12} aria-hidden="true" /> {course.semesters} Semesters
+                        </span>
+                        <span>
+                          <Shield size={12} aria-hidden="true" /> {course.accreditation}
+                        </span>
+                      </div>
+
+                      <div className="crs-prog-card__foot">
+                        <span className="crs-count-tag">{course.annualFee}</span>
+                        <span className="crs-prog-card__cta">
+                          Explore Program <ArrowUpRight size={14} aria-hidden="true" />
+                        </span>
+                      </div>
+                    </button>
+                  ))}
                 </div>
-                <div className="dp-managed-card__actions">
-                  <button className="btn btn--outline btn--sm" onClick={() => setViewDepartment(department)}>
-                    <Eye size={13} /> View
-                  </button>
-                  <button className="btn btn--outline btn--sm" onClick={() => openDetail(department)}>
-                    <ChevronRight size={13} /> Detail
-                  </button>
-                  <button className="btn btn--outline btn--sm" onClick={() => { setError(''); setShowEditor({ mode: 'edit', department }); }}>
-                    <Pencil size={13} /> Edit
-                  </button>
-                  <button className="btn btn--danger btn--sm" disabled={saving} onClick={() => void removeDepartment(department)}>
-                    <Trash2 size={13} /> Delete
-                  </button>
-                </div>
-              </div>
-            </article>
-          ))}
+              </section>
+            ))
+          )}
         </div>
       )}
 
-      {viewDepartment && (
-        <div className="sm-overlay" onClick={() => setViewDepartment(null)}>
-          <div className="sm" onClick={(event) => event.stopPropagation()} style={{ maxWidth: 680 }}>
-            <div className="sm__head">
-              <div className="sm__head-left">
-                <div className="sm__head-icon"><Building2 size={18} /></div>
-                <div>
-                  <h3>{viewDepartment.name}</h3>
-                  <span>{viewDepartment.code} · {viewDepartment.course}</span>
-                </div>
-              </div>
-              <button className="sm__close" onClick={() => setViewDepartment(null)}><X size={18} /></button>
-            </div>
-            <div className="sm__body" style={{ maxHeight: '58vh', overflowY: 'auto' }}>
-              <div className="dept-sems">
-                {makeSemesters(viewDepartment.totalSemesters, viewDepartment.semesters.map((semester) => ({
-                  semester: semester.semester,
-                  subjects: semester.subjects.map((subject) => ({ ...subject, draftId: subject.id })),
-                }))).map((semester) => (
-                  <div key={semester.semester} className="dept-sem dept-sem--open">
-                    <div className="dept-sem__head">
-                      <div className="dept-sem__left"><FolderOpen size={14} /><span>Semester {semester.semester}</span></div>
-                      <div className="dept-sem__right"><span className="dept-sem__count">{semester.subjects.length} subjects</span></div>
-                    </div>
-                    <div className="dept-sem__body">
-                      {semester.subjects.length === 0 ? (
-                        <div className="dept-sem__empty"><BookOpen size={16} /><span>No subjects added</span></div>
-                      ) : (
-                        <table className="dept-table">
-                          <thead><tr><th>Subject</th><th>Code</th><th>Credits</th><th>Type</th></tr></thead>
-                          <tbody>
-                            {semester.subjects.map((subject) => (
-                              <tr key={subject.draftId}>
-                                <td className="dept-table__name"><BookOpen size={12} /> {subject.name}</td>
-                                <td><code>{subject.code}</code></td>
-                                <td><Star size={10} /> {subject.credits}</td>
-                                <td><span className="dept-type-badge" style={{ color: TYPE_BADGE[subject.type].color, background: TYPE_BADGE[subject.type].color + '12' }}>{TYPE_BADGE[subject.type].label}</span></td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      )}
-                    </div>
+      <Modal
+        open={Boolean(viewDepartment)}
+        onClose={() => setViewDepartment(null)}
+        title={viewDepartment?.name ?? 'Curriculum Preview'}
+        subtitle={
+          viewDepartment
+            ? `${viewDepartment.code} · ${viewDepartment.course} · ${totalSubjects(viewDepartment)} Subjects`
+            : undefined
+        }
+        icon={<Building2 size={18} />}
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setViewDepartment(null)}>
+              Close
+            </Button>
+            {viewDepartment ? (
+              <Button
+                variant="primary"
+                rightIcon={<ChevronRight size={14} />}
+                onClick={() => {
+                  const target = viewDepartment;
+                  setViewDepartment(null);
+                  openDetail(target);
+                }}
+              >
+                Open Full Syllabus
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {viewDepartment ? (
+          <div className="crs-sem-list">
+            {makeSemesters(
+              viewDepartment.totalSemesters,
+              viewDepartment.semesters.map((semester) => ({
+                semester: semester.semester,
+                subjects: semester.subjects.map((subject) => ({ ...subject, draftId: subject.id })),
+              })),
+            ).map((semester) => (
+              <div key={semester.semester} className="crs-sem crs-sem--open">
+                <div className="crs-sem__head" style={{ cursor: 'default' }}>
+                  <div className="crs-sem__left">
+                    <FolderOpen size={14} />
+                    <span>Semester {semester.semester}</span>
                   </div>
-                ))}
+                  <div className="crs-sem__right">
+                    <span>{semester.subjects.length} subjects</span>
+                  </div>
+                </div>
+                <div className="crs-sem__body">
+                  {semester.subjects.length === 0 ? (
+                    <p className="crs-sem__empty">No subjects added yet.</p>
+                  ) : (
+                    <SubjectCurriculumTable
+                      subjects={semester.subjects.map((subject) => ({
+                        key: subject.draftId,
+                        name: subject.name,
+                        code: subject.code,
+                        credits: subject.credits,
+                        type: subject.type,
+                      }))}
+                    />
+                  )}
+                </div>
               </div>
-            </div>
-            <div className="sm__foot">
-              <button className="btn btn--ghost" onClick={() => setViewDepartment(null)}>Close</button>
-              <button className="btn btn--primary" onClick={() => { setViewDepartment(null); setShowEditor({ mode: 'edit', department: viewDepartment }); }}>
-                <Pencil size={14} /> Edit
-              </button>
-            </div>
+            ))}
           </div>
-        </div>
-      )}
+        ) : null}
+      </Modal>
 
-      {showEditor && (
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmRemoveDepartment}
+        title="Delete this department?"
+        itemName={deleteTarget?.name}
+        itemDetail={deleteTarget?.code}
+        description="The department and all of its semester subjects will be deleted. Review the department before continuing."
+        confirmLabel="Delete Department"
+        tone="danger"
+        loading={saving}
+      />
+
+      {showEditor ? (
         <DepartmentEditorModal
+          open={Boolean(showEditor)}
           mode={showEditor.mode}
           initialDepartment={showEditor.department}
           saving={saving}
@@ -546,7 +999,7 @@ const DepartmentsPage: React.FC = () => {
           onClose={() => setShowEditor(null)}
           onSave={saveDepartment}
         />
-      )}
+      ) : null}
     </div>
   );
 };

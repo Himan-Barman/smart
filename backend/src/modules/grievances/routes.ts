@@ -1,3 +1,4 @@
+import { assertGrievanceUpdate } from '../../lib/grievance-access.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../../lib/async-handler.js';
@@ -48,14 +49,16 @@ grievanceRouter.post(
   asyncHandler(async (req, res) => {
     const payload = createSchema.parse(req.body);
 
+    const submitter = await prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { name: true } });
+    if (!submitter) throw new HttpError(401, 'Account not found');
     const grievance = await prisma.grievance.create({
       data: {
         type: mapper.grievanceTypeFromClient(payload.type),
         subject: payload.subject,
         description: payload.description,
         priority: mapper.grievancePriorityFromClient(payload.priority),
-        submittedBy: payload.submittedBy,
-        submitterRole: mapper.roleFromClient(payload.submitterRole),
+        submittedBy: submitter.name,
+        submitterRole: mapper.roleFromClient(req.auth!.role),
         assignedTo: mapper.assignedToFromClient(payload.assignedTo),
         submitterId: req.auth!.userId,
       },
@@ -93,12 +96,7 @@ grievanceRouter.patch(
       throw new HttpError(404, 'Grievance not found');
     }
 
-    const isSubmitter = grievance.submitterId === req.auth!.userId;
-    const isPrivileged = req.auth!.role === 'admin' || req.auth!.role === 'teacher';
-
-    if (!isSubmitter && !isPrivileged) {
-      throw new HttpError(403, 'Not allowed to update this grievance');
-    }
+    assertGrievanceUpdate(req.auth!, grievance, payload);
 
     const updated = await prisma.grievance.update({
       where: { id },

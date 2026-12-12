@@ -1,158 +1,188 @@
-import React from 'react';
-import {
+﻿import {
   ArrowRight,
-  Bell,
+  BookOpen,
   CalendarDays,
-  CheckCircle,
-  DoorOpen,
   GraduationCap,
-  LockKeyhole,
   QrCode,
   ShieldCheck,
   Users,
-} from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import heroImage from '../assets/landing-campus-hero.jpg';
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+import { DEMO_ENABLED } from "../config/features";
+import campusImage from "../assets/landing-campus-hero.jpg";
 
-const featureItems = [
+const services = [
   {
-    icon: <CalendarDays size={21} />,
-    title: 'Live Academic Operations',
-    copy: 'Schedules, departments, semesters, rooms, and calendar data stay connected across every role.',
+    Icon: CalendarDays,
+    title: "Your day, planned.",
+    copy: "Find your classes, rooms, and academic calendar in one place.",
   },
   {
-    icon: <QrCode size={21} />,
-    title: 'Structured Attendance',
-    copy: 'QR and manual attendance records map back to department, semester, subject, faculty, and schedule.',
+    Icon: QrCode,
+    title: "Every class counts.",
+    copy: "Check in to class and keep track of your attendance.",
   },
   {
-    icon: <Bell size={21} />,
-    title: 'Targeted Communication',
-    copy: 'Admins and faculty publish notices to the exact students, teachers, departments, or semesters.',
+    Icon: BookOpen,
+    title: "Stay in the know.",
+    copy: "Follow department notices and the updates that matter to you.",
   },
 ];
 
-const roleItems = [
-  { label: 'Students', text: 'Schedule, attendance, notices, skills, rooms, and grievances.' },
-  { label: 'Faculty', text: 'Class routines, QR sessions, manual attendance, rooms, and notices.' },
-  { label: 'Admins', text: 'Users, departments, schedules, academic calendar, notices, and audit data.' },
-];
-
-const LandingPage: React.FC = () => {
-  const { setAuthStep } = useAuth();
-
+export default function LandingPage() {
+  const { setAuthStep, loginAsDemoRole } = useAuth();
   return (
-    <div className="landing-page">
-      <header className="landing-nav" aria-label="Public navigation">
-        <button className="landing-brand" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} type="button">
-          <span className="landing-brand__mark"><GraduationCap size={24} /></span>
+    <div className="campus-home">
+      <a className="skip-link" href="#campus-main">
+        Skip to main content
+      </a>
+      <header className="campus-nav">
+        <a className="campus-brand" href="#" aria-label="Smart Campus home">
+          <span className="campus-brand__mark">
+            <GraduationCap size={25} />
+          </span>
           <span>
             <strong>Smart Campus</strong>
-            <small>University Management</small>
+            <small>THE UNIVERSITY WORKSPACE</small>
           </span>
-        </button>
-        <nav className="landing-nav__links" aria-label="Landing sections">
-          <a href="#platform">Platform</a>
-          <a href="#roles">Roles</a>
-          <a href="#security">Security</a>
+        </a>
+        <nav aria-label="Main navigation">
+          <a href="#campus-services">Campus services</a>
+          <button
+            type="button"
+            className="campus-nav__activate"
+            onClick={() => setAuthStep("signup")}
+          >
+            Activate account
+          </button>
+          <button
+            type="button"
+            className="campus-button"
+            onClick={() => setAuthStep("login")}
+          >
+            Sign in <ArrowRight size={16} />
+          </button>
         </nav>
-        <button className="landing-nav__login" onClick={() => setAuthStep('login')} type="button">
-          Login
-          <ArrowRight size={16} />
-        </button>
       </header>
-
-      <main>
-        <section className="landing-hero" style={{ backgroundImage: `url(${heroImage})` }}>
-          <div className="landing-hero__shade" />
-          <div className="landing-hero__content">
-            <span className="landing-eyebrow"><ShieldCheck size={15} /> Production campus portal</span>
-            <h1>Smart Campus</h1>
+      <main id="campus-main" tabIndex={-1}>
+        <section className="campus-hero" aria-labelledby="campus-title">
+          <div className="campus-hero__copy">
+            <span className="campus-eyebrow">
+              <span /> CONNECTED CAMPUS. CLEARER DAYS.
+            </span>
+            <h1 id="campus-title">
+              A little less admin.
+              <br />A lot more <em>learning.</em>
+            </h1>
             <p>
-              A secure university management platform for authenticated students,
-              faculty, and administrators, built around live academic data.
+              Your timetable, attendance, and campus updates.
+              <br className="campus-desktop-break" /> One thoughtful space for
+              university life.
             </p>
-            <div className="landing-hero__actions">
-              <button className="landing-btn landing-btn--primary" onClick={() => setAuthStep('login')} type="button">
-                Login to Portal
-                <ArrowRight size={18} />
+            <div className="campus-hero__actions">
+              <button
+                type="button"
+                className="campus-button campus-button--large"
+                onClick={() => setAuthStep("login")}
+              >
+                Enter your workspace <ArrowRight size={18} />
               </button>
-              <button className="landing-btn landing-btn--secondary" onClick={() => setAuthStep('signup')} type="button">
-                Sign Up
+              <button
+                type="button"
+                className="campus-text-link"
+                onClick={() => setAuthStep("signup")}
+              >
+                New here? Activate your account <ArrowRight size={15} />
               </button>
             </div>
-            <div className="landing-hero__facts" aria-label="Platform highlights">
-              <span><CheckCircle size={15} /> JWT-secured access</span>
-              <span><CheckCircle size={15} /> Department-scoped data</span>
-              <span><CheckCircle size={15} /> Real-time notifications</span>
+            <div className="campus-hero__audience">
+              <Users size={17} />
+              <span>For students, faculty, and campus teams.</span>
+            </div>
+          </div>
+          <div className="campus-hero__visual">
+            <img
+              src={campusImage}
+              alt="An illustration of a contemporary campus with students and collaborative learning spaces"
+              fetchPriority="high"
+              width="1536"
+              height="1024"
+            />
+            <div className="campus-hero__caption">
+              <span>SPACE TO LEARN. ROOM TO GROW.</span>
+              <strong>
+                Your campus.
+                <br />
+                Connected.
+              </strong>
+              <span className="campus-hero__caption-icon">
+                <GraduationCap size={24} />
+              </span>
             </div>
           </div>
         </section>
-
-        <section className="landing-band" id="platform">
-          <div className="landing-band__head">
-            <span>Campus System</span>
-            <h2>One operating layer for daily university workflows.</h2>
+        <section
+          className="campus-services"
+          id="campus-services"
+          aria-labelledby="services-title"
+        >
+          <div className="campus-section-heading">
+            <div>
+              <span className="campus-eyebrow">MADE FOR YOUR EVERYDAY</span>
+              <h2 id="services-title">Everything you need to keep moving.</h2>
+            </div>
+            <p>Less searching. More time for what matters.</p>
           </div>
-          <div className="landing-feature-grid">
-            {featureItems.map((item) => (
-              <article className="landing-feature" key={item.title}>
-                <div className="landing-feature__icon">{item.icon}</div>
-                <h3>{item.title}</h3>
-                <p>{item.copy}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="landing-split" id="roles">
-          <div>
-            <span className="landing-section-kicker">Role Based</span>
-            <h2>Every dashboard opens with the right data for the signed-in user.</h2>
-            <p>
-              The website does not expose internal pages publicly. Visitors enter
-              through this landing page, then move into the authenticated portal.
-            </p>
-          </div>
-          <div className="landing-role-list">
-            {roleItems.map((role) => (
-              <article className="landing-role" key={role.label}>
-                <span>{role.label.slice(0, 1)}</span>
-                <div>
-                  <h3>{role.label}</h3>
-                  <p>{role.text}</p>
+          <div className="campus-services__grid">
+            {services.map(({ Icon, title, copy }, index) => (
+              <article key={title} className="campus-service">
+                <div className="campus-service__top">
+                  <Icon size={23} strokeWidth={1.5} />
+                  <span>0{index + 1}</span>
                 </div>
+                <h3>{title}</h3>
+                <p>{copy}</p>
               </article>
             ))}
           </div>
         </section>
-
-        <section className="landing-security" id="security">
-          <div className="landing-security__item">
-            <LockKeyhole size={22} />
+        {DEMO_ENABLED && (
+          <section className="campus-preview" aria-labelledby="preview-title">
             <div>
-              <h3>Persistent secure sessions</h3>
-              <p>Access tokens stay in memory while refresh tokens remain protected in HttpOnly cookies.</p>
+              <span className="campus-eyebrow">TAKE A LOOK AROUND</span>
+              <h2 id="preview-title">A workspace for every role.</h2>
+              <p>Explore with sample data. No account needed.</p>
             </div>
-          </div>
-          <div className="landing-security__item">
-            <Users size={22} />
-            <div>
-              <h3>Admin-approved accounts</h3>
-              <p>Only users added by administration can complete signup and access campus services.</p>
+            <div className="campus-preview__roles">
+              {(
+                [
+                  { role: "student", label: "Student", Icon: GraduationCap },
+                  { role: "teacher", label: "Faculty", Icon: BookOpen },
+                  { role: "admin", label: "Administrator", Icon: ShieldCheck },
+                ] as const
+              ).map(({ role, label, Icon }) => (
+                <button
+                  type="button"
+                  key={role}
+                  onClick={() => loginAsDemoRole(role)}
+                >
+                  <Icon size={19} />
+                  <span>{label}</span>
+                  <ArrowRight size={16} />
+                </button>
+              ))}
             </div>
-          </div>
-          <div className="landing-security__item">
-            <DoorOpen size={22} />
-            <div>
-              <h3>Operational modules</h3>
-              <p>Attendance, notices, schedules, rooms, departments, and records stay synced with the database.</p>
-            </div>
-          </div>
-        </section>
+          </section>
+        )}
       </main>
+      <footer className="campus-footer">
+        <span>
+          <GraduationCap size={19} />
+          <strong>Smart Campus</strong>
+        </span>
+        <p>A simpler way through your academic day.</p>
+        <small>© {new Date().getFullYear()} Smart Campus</small>
+      </footer>
     </div>
   );
-};
-
-export default LandingPage;
+}

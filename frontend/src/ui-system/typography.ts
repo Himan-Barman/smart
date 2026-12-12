@@ -1,19 +1,60 @@
 /**
- * Prava Design System — Typography
- * Font: Manrope (Google Fonts)
+ * SMART CAMPUS UMS — TYPOGRAPHY SYSTEM
+ * Hierarchy:
+ * - Page titles: 24–30px
+ * - Section headings: 18–22px
+ * - Card headings: 15–18px
+ * - Body text: 14–16px
+ * - Supporting text: 12–14px
  */
 
-export const PravaTypography = {
-  fontFamily: 'Manrope',
-  h1: { fontSize: '28px', fontWeight: 700, letterSpacing: '-0.5px' },
-  h2: { fontSize: '22px', fontWeight: 600, letterSpacing: '-0.3px' },
-  h3: { fontSize: '18px', fontWeight: 600 },
-  bodyLarge: { fontSize: '16px', fontWeight: 400, lineHeight: 1.4 },
-  body: { fontSize: '14px', fontWeight: 400, lineHeight: 1.4 },
-  bodySmall: { fontSize: '12px', fontWeight: 400, lineHeight: 1.3 },
-  label: { fontSize: '12px', fontWeight: 500, letterSpacing: '0.2px' },
-  caption: { fontSize: '11px', fontWeight: 400, letterSpacing: '0.2px' },
-  button: { fontSize: '14px', fontWeight: 600, letterSpacing: '0.3px' },
-} as const;
+export const UMSFontFamily =
+  "'Inter', 'Geist Sans', 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 
-export type TypographyVariant = keyof typeof PravaTypography;
+export const UMSTypography = {
+  pageTitle: {
+    fontFamily: UMSFontFamily,
+    fontSize: '26px',
+    lineHeight: '34px',
+    fontWeight: 700,
+    letterSpacing: '-0.02em',
+  },
+  sectionHeading: {
+    fontFamily: UMSFontFamily,
+    fontSize: '20px',
+    lineHeight: '28px',
+    fontWeight: 600,
+    letterSpacing: '-0.015em',
+  },
+  cardHeading: {
+    fontFamily: UMSFontFamily,
+    fontSize: '16px',
+    lineHeight: '24px',
+    fontWeight: 600,
+    letterSpacing: '-0.01em',
+  },
+  bodyLarge: {
+    fontFamily: UMSFontFamily,
+    fontSize: '16px',
+    lineHeight: '24px',
+    fontWeight: 400,
+  },
+  body: {
+    fontFamily: UMSFontFamily,
+    fontSize: '14px',
+    lineHeight: '22px',
+    fontWeight: 400,
+  },
+  supporting: {
+    fontFamily: UMSFontFamily,
+    fontSize: '13px',
+    lineHeight: '18px',
+    fontWeight: 400,
+  },
+  caption: {
+    fontFamily: UMSFontFamily,
+    fontSize: '12px',
+    lineHeight: '16px',
+    fontWeight: 500,
+  },
+} as const;

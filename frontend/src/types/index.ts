@@ -252,6 +252,114 @@ export type DepartmentPayload = Omit<Department, 'id' | 'semesters'> & {
   }>;
 };
 
+// ===== ACADEMIC OPERATIONS (ASSIGNMENTS, EXAMS, RESULTS, FEES, ADMISSIONS) =====
+export interface AssignmentSubmission {
+  studentId: string;
+  studentName: string;
+  enrollmentNo: string;
+  status: 'pending' | 'submitted' | 'graded' | 'late';
+  submittedAt?: string;
+  submissionNote?: string;
+  marksObtained?: number;
+  feedback?: string;
+}
+
+export interface Assignment {
+  id: string;
+  courseCode: string;
+  courseName: string;
+  department: string;
+  semester: number;
+  title: string;
+  description: string;
+  dueDate: string;
+  maxMarks: number;
+  facultyName: string;
+  facultyId: string;
+  status: 'active' | 'closed';
+  submissions: AssignmentSubmission[];
+}
+
+export interface ExamScheduleItem {
+  id: string;
+  courseCode: string;
+  courseName: string;
+  department: string;
+  semester: number;
+  examType: 'Mid-Semester' | 'End-Semester' | 'Practical';
+  date: string;
+  startTime: string;
+  endTime: string;
+  room: string;
+  invigilator: string;
+  status: 'scheduled' | 'completed' | 'evaluation_pending';
+}
+
+export interface StudentMarkRecord {
+  id: string;
+  studentId: string;
+  studentName: string;
+  enrollmentNo: string;
+  department: string;
+  semester: number;
+  courseCode: string;
+  courseName: string;
+  credits: number;
+  internalMarks: number;
+  externalMarks: number;
+  totalMarks: number;
+  grade: string;
+  gradePoints: number;
+  status: 'published' | 'draft';
+}
+
+export interface FeeRecord {
+  id: string;
+  studentId: string;
+  studentName: string;
+  enrollmentNo: string;
+  department: string;
+  course: string;
+  semester: number;
+  term: string;
+  tuitionFee: number;
+  labFee: number;
+  examFee: number;
+  libraryFee: number;
+  totalAmount: number;
+  paidAmount: number;
+  dueDate: string;
+  paidDate?: string;
+  receiptNo?: string;
+  status: 'paid' | 'pending' | 'overdue' | 'partial';
+}
+
+export interface AdmissionApplication {
+  id: string;
+  applicationNo: string;
+  applicantName: string;
+  email: string;
+  phone: string;
+  program: string;
+  department: string;
+  entranceScore: number;
+  boardPercent: number;
+  appliedDate: string;
+  category: string;
+  status: 'pending' | 'approved' | 'waitlisted' | 'rejected';
+  notes?: string;
+}
+
+export interface SystemActivity {
+  id: string;
+  actor: string;
+  actorRole: UserRole;
+  action: string;
+  module: string;
+  timestamp: string;
+  severity: 'info' | 'success' | 'warning' | 'danger';
+}
+
 export type PageType =
   | 'dashboard'
   | 'notices'
@@ -260,6 +368,9 @@ export type PageType =
   | 'rooms'
   | 'grievances'
   | 'attendance'
+  | 'academics'
+  | 'fees'
+  | 'admissions'
   | 'admin_upload'
   | 'schedule'
   | 'departments'

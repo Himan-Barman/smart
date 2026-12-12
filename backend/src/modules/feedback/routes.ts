@@ -13,8 +13,9 @@ feedbackRouter.use(requireAuth);
 
 feedbackRouter.get(
   '/',
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req, res) => {
     const feedbacks = await prisma.feedback.findMany({
+      where: req.auth!.role === 'admin' ? undefined : { userId: req.auth!.userId },
       orderBy: { date: 'desc' },
     });
 
@@ -57,7 +58,7 @@ const updateStatusSchema = z.object({
 
 feedbackRouter.patch(
   '/:id/status',
-  requireRole('admin', 'teacher'),
+  requireRole('admin'),
   asyncHandler(async (req, res) => {
     const id = req.params.id;
     const payload = updateStatusSchema.parse(req.body);

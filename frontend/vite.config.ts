@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
       port: toPort(env.VITE_PREVIEW_PORT, 4173),
     },
     build: {
-      cssMinify: false,
+      cssMinify: true,
     },
   };
 });

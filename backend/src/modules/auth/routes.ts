@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Router, type CookieOptions, type Request, type Response } from 'express';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
@@ -11,7 +11,7 @@ import { hashPassword, verifyPassword } from '../../lib/password.js';
 import { prisma } from '../../lib/prisma.js';
 import { serializer } from '../../lib/serializers.js';
 import { requireAuth } from '../../middleware/auth.js';
-import { loginRateLimiter, refreshRateLimiter } from '../../middleware/rate-limit.js';
+import { loginRateLimiter, refreshRateLimiter, signupRateLimiter } from '../../middleware/rate-limit.js';
 import { sendOtpEmail } from '../../lib/email.js';
 
 export const authRouter = Router();
@@ -75,7 +75,7 @@ const currentUserSelect = {
 type AuthUser = Prisma.UserGetPayload<{ select: typeof authUserSelect }>;
 type CurrentUser = Prisma.UserGetPayload<{ select: typeof currentUserSelect }>;
 
-const generateOtp = (): string => Math.floor(100000 + Math.random() * 900000).toString();
+const generateOtp = (): string => randomInt(100000, 1000000).toString();
 
 const hashRefreshToken = (refreshToken: string): string =>
   createHmac('sha256', env.JWT_REFRESH_SECRET).update(refreshToken).digest('hex');
@@ -107,7 +107,7 @@ const parseDurationMs = (duration: string): number => {
 const refreshTokenTtlMs = (): number => parseDurationMs(env.JWT_REFRESH_EXPIRES_IN);
 
 const refreshCookieSameSite = (): 'lax' | 'strict' | 'none' =>
-  env.REFRESH_COOKIE_SAME_SITE ?? (env.NODE_ENV === 'production' ? 'none' : 'lax');
+  env.REFRESH_COOKIE_SAME_SITE ?? 'lax';
 
 const refreshCookieOptions = (): CookieOptions => ({
   httpOnly: true,
@@ -245,6 +245,7 @@ authRouter.post(
 // ─── SIGNUP STEP 1: SEND OTP ───
 authRouter.post(
   '/signup/start',
+  signupRateLimiter,
   asyncHandler(async (req, res) => {
     const payload = startSignupSchema.parse(req.body);
     const email = payload.email.toLowerCase();
@@ -294,6 +295,7 @@ authRouter.post(
 // ─── SIGNUP STEP 2: VERIFY OTP ONLY (no account creation) ───
 authRouter.post(
   '/signup/verify-otp',
+  signupRateLimiter,
   asyncHandler(async (req, res) => {
     const payload = verifyOtpOnlySchema.parse(req.body);
     const email = payload.email.toLowerCase();
@@ -317,6 +319,7 @@ authRouter.post(
 // ─── SIGNUP STEP 3: SET PASSWORD & CREATE ACCOUNT ───
 authRouter.post(
   '/signup/verify',
+  signupRateLimiter,
   asyncHandler(async (req, res) => {
     const payload = verifySignupSchema.parse(req.body);
     const email = payload.email.toLowerCase();
@@ -376,6 +379,7 @@ authRouter.post(
 // ─── RESEND OTP ───
 authRouter.post(
   '/signup/resend',
+  signupRateLimiter,
   asyncHandler(async (req, res) => {
     const payload = resendSchema.parse(req.body);
     const email = payload.email.toLowerCase();

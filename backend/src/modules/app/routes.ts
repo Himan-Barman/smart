@@ -1,3 +1,4 @@
+import { HttpError } from '../../lib/errors.js';
 import { Router } from 'express';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { findActiveAttendanceSessionForUser } from '../../lib/attendance-access.js';
@@ -23,13 +24,13 @@ const emptyManagedUserData = (): ManagedUserData => ({
 const safeBootstrapQuery = async <T>(
   label: string,
   query: () => Promise<T>,
-  fallback: T,
+  _fallback: T,
 ): Promise<T> => {
   try {
     return await withDbReadRetry(`bootstrap ${label}`, query);
   } catch (error) {
     console.error(`Bootstrap ${label} query failed`, error);
-    return fallback;
+    throw new HttpError(503, 'Campus records are temporarily unavailable. Please try again.');
   }
 };
 
@@ -75,7 +76,7 @@ appDataRouter.get(
     );
     const feedbacks = await safeBootstrapQuery(
       'feedbacks',
-      () => prisma.feedback.findMany({ orderBy: { date: 'desc' } }),
+      () => prisma.feedback.findMany({ where: role === 'admin' ? undefined : { userId }, orderBy: { date: 'desc' } }),
       [],
     );
     const skills = await safeBootstrapQuery(

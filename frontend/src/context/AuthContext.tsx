@@ -1,14 +1,22 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react';
 import type {
   User,
+  UserRole,
   RegisteredPerson,
   AuthStep,
 } from '../types';
 import { api, tokenStore } from '../api';
+import { DEMO_REGISTERED_PERSONS, DEMO_USERS } from '../data/umsInstitutionalData';
+
+import { DEMO_ENABLED } from '../config/features';
+
+const DEMO_ROLE_STORAGE_KEY = 'ums-demo-role';
+
 
 interface AuthContextType {
   authStep: AuthStep;
   currentUser: User | null;
+  isDemoSession: boolean;
   registeredPersons: RegisteredPerson[];
   registeredUsers: User[];
   otpEmail: string;
@@ -16,6 +24,7 @@ interface AuthContextType {
   verifiedOtpCode: string;
 
   login: (email: string, password: string) => Promise<{ success: boolean; message: string }>;
+  loginAsDemoRole: (role: UserRole) => void;
   startSignup: (email: string, identifier: string) => Promise<{ success: boolean; message: string; person?: RegisteredPerson }>;
   verifyOTPOnly: (code: string) => Promise<{ success: boolean; message: string }>;
   completeSignup: (password: string) => Promise<{ success: boolean; message: string }>;
@@ -27,6 +36,8 @@ interface AuthContextType {
   updateProfile: (updates: { name?: string; email?: string; phone?: string }) => Promise<User>;
 
   uploadPersons: (persons: RegisteredPerson[]) => Promise<{ count: number; errors: string[]; duplicates: string[] }>;
+  addRegisteredPersonLocal: (person: RegisteredPerson) => void;
+  updateRegisteredPersonLocal: (id: string, updates: Partial<RegisteredPerson>) => void;
   removeRegisteredPerson: (id: string) => Promise<void>;
   refreshAdminData: () => Promise<void>;
 }
@@ -52,6 +63,7 @@ const accountToRegisteredPerson = (user: User): RegisteredPerson => ({
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [authStep, setAuthStep] = useState<AuthStep>('loading');
   const [currentUser, setCurrentUserState] = useState<User | null>(null);
+  const [isDemoSession, setIsDemoSession] = useState(false);
   const [registeredPersons, setRegisteredPersons] = useState<RegisteredPerson[]>([]);
   const [registeredUsers, setRegisteredUsers] = useState<User[]>([]);
   const [otpEmail, setOtpEmail] = useState('');
@@ -60,6 +72,27 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const setCurrentUser = useCallback((user: User) => {
     setCurrentUserState(user);
+  }, []);
+
+  const activateDemoSession = useCallback((role: UserRole) => {
+    if (!DEMO_ENABLED) return;
+    const demoUser = DEMO_USERS[role];
+    try {
+      sessionStorage.setItem(DEMO_ROLE_STORAGE_KEY, role);
+    } catch {
+      // ignore storage errors
+    }
+    tokenStore.set(`demo-token-${role}`);
+    setIsDemoSession(true);
+    setCurrentUserState(demoUser);
+    if (role === 'admin') {
+      setRegisteredPersons(DEMO_REGISTERED_PERSONS);
+      setRegisteredUsers(Object.values(DEMO_USERS));
+    } else {
+      setRegisteredPersons([]);
+      setRegisteredUsers([]);
+    }
+    setAuthStep('authenticated');
   }, []);
 
   const loadAdminData = useCallback(async () => {
@@ -79,28 +112,31 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     if (usersResult.status === 'fulfilled') {
       setRegisteredPersons(usersResult.value.map(accountToRegisteredPerson));
-      return;
     }
-
-    console.warn('Unable to load admin user data', {
-      personsError: personsResult.reason,
-      usersError: usersResult.reason,
-    });
   }, []);
 
   const refreshAdminData = useCallback(async () => {
-    if (!currentUser || currentUser.role !== 'admin') {
-      return;
-    }
-
+    if (!currentUser || currentUser.role !== 'admin') return;
+    if (isDemoSession) return;
     await loadAdminData();
-  }, [currentUser, loadAdminData]);
+  }, [currentUser, isDemoSession, loadAdminData]);
 
   useEffect(() => {
     const init = async () => {
       try {
+        const storedDemoRole = sessionStorage.getItem(DEMO_ROLE_STORAGE_KEY) as UserRole | null;
+        if (DEMO_ENABLED && storedDemoRole && DEMO_USERS[storedDemoRole]) {
+          activateDemoSession(storedDemoRole);
+          return;
+        }
+      } catch {
+        // ignore storage errors
+      }
+
+      try {
         await api.auth.refresh();
         const me = await api.auth.me();
+        setIsDemoSession(false);
         setCurrentUserState(me.user);
         setAuthStep('authenticated');
 
@@ -114,11 +150,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
 
     void init();
-  }, [loadAdminData]);
+  }, [activateDemoSession, loadAdminData]);
 
   const login = useCallback(async (email: string, password: string) => {
+    const normalized = email.trim().toLowerCase();
+
     try {
-      const response = await api.auth.login({ email, password });
+      const response = await api.auth.login({ email: normalized, password });
+      try {
+        sessionStorage.removeItem(DEMO_ROLE_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+      setIsDemoSession(false);
       tokenStore.set(response.accessToken);
       setCurrentUserState(response.user);
       setAuthStep('authenticated');
@@ -131,10 +175,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch (error) {
       return {
         success: false,
-        message: error instanceof Error ? error.message : 'Login failed',
+        message: error instanceof Error ? error.message : 'Invalid credentials or server unreachable',
       };
     }
-  }, [loadAdminData]);
+  }, [activateDemoSession, loadAdminData]);
+
+  const loginAsDemoRole = useCallback((role: UserRole) => {
+    activateDemoSession(role);
+  }, [activateDemoSession]);
 
   const startSignup = useCallback(async (email: string, identifier: string) => {
     try {
@@ -152,7 +200,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   }, []);
 
-  // Step 2: Verify OTP only → move to password page
   const verifyOTPOnly = useCallback(async (code: string) => {
     try {
       if (!otpEmail) {
@@ -172,7 +219,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   }, [otpEmail]);
 
-  // Step 3: Set password & create account
   const completeSignup = useCallback(async (password: string) => {
     try {
       if (!otpEmail || !verifiedOtpCode) {
@@ -180,6 +226,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
 
       const response = await api.auth.verifySignup({ email: otpEmail, code: verifiedOtpCode, password });
+      setIsDemoSession(false);
       tokenStore.set(response.accessToken);
       setCurrentUserState(response.user);
       setPendingSignup(null);
@@ -202,17 +249,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const resendOTP = useCallback(async () => {
     if (!otpEmail) return;
-
-    try {
-      await api.auth.resendSignupOtp({ email: otpEmail });
-    } catch {
-      // silently keep existing OTP for UI fallback
-    }
+    await api.auth.resendSignupOtp({ email: otpEmail });
   }, [otpEmail]);
 
   const logout = useCallback(() => {
-    void api.auth.logout().catch(() => {});
+    if (!isDemoSession) {
+      void api.auth.logout().catch(() => {});
+    }
+    try {
+      sessionStorage.removeItem(DEMO_ROLE_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
     tokenStore.clear();
+    setIsDemoSession(false);
     setCurrentUserState(null);
     setRegisteredPersons([]);
     setRegisteredUsers([]);
@@ -220,22 +270,33 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setOtpEmail('');
     setPendingSignup(null);
     setVerifiedOtpCode('');
-  }, []);
+  }, [isDemoSession]);
 
   const logoutAllDevices = useCallback(async () => {
-    const result = await api.auth.logoutAll();
-    tokenStore.clear();
-    setCurrentUserState(null);
-    setRegisteredPersons([]);
-    setRegisteredUsers([]);
-    setAuthStep('landing');
-    setOtpEmail('');
-    setPendingSignup(null);
-    setVerifiedOtpCode('');
+    const result = isDemoSession
+      ? { success: true, revokedSessions: 1 }
+      : await api.auth.logoutAll();
+    logout();
     return result;
-  }, []);
+  }, [isDemoSession, logout]);
 
   const uploadPersons = useCallback(async (persons: RegisteredPerson[]) => {
+    if (isDemoSession) {
+      const existingEmails = new Set(registeredPersons.map((p) => p.email.toLowerCase()));
+      const duplicates: string[] = [];
+      const toAdd: RegisteredPerson[] = [];
+      persons.forEach((p) => {
+        if (existingEmails.has(p.email.toLowerCase())) {
+          duplicates.push(p.email);
+        } else {
+          existingEmails.add(p.email.toLowerCase());
+          toAdd.push({ ...p, createdAt: p.createdAt ?? new Date().toISOString() });
+        }
+      });
+      setRegisteredPersons((prev) => [...toAdd, ...prev]);
+      return { count: toAdd.length, errors: [], duplicates };
+    }
+
     const response = await api.users.uploadRegisteredPersons(persons);
     await refreshAdminData();
     return {
@@ -243,14 +304,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       errors: response.errors ?? [],
       duplicates: response.duplicates,
     };
-  }, [refreshAdminData]);
+  }, [isDemoSession, registeredPersons, refreshAdminData]);
 
-  const removeRegisteredPerson = useCallback(async (id: string) => {
-    await api.users.removeRegisteredPerson(id);
-    setRegisteredPersons((prev) => prev.filter((person) => person.id !== id));
+  const addRegisteredPersonLocal = useCallback((person: RegisteredPerson) => {
+    setRegisteredPersons((prev) => [{ ...person, createdAt: person.createdAt ?? new Date().toISOString() }, ...prev]);
   }, []);
 
+  const updateRegisteredPersonLocal = useCallback((id: string, updates: Partial<RegisteredPerson>) => {
+    setRegisteredPersons((prev) => prev.map((p) => (p.id === id ? { ...p, ...updates } : p)));
+  }, []);
+
+  const removeRegisteredPerson = useCallback(async (id: string) => {
+    if (!isDemoSession) {
+      await api.users.removeRegisteredPerson(id);
+    }
+    setRegisteredPersons((prev) => prev.filter((person) => person.id !== id));
+  }, [isDemoSession]);
+
   const updateProfile = useCallback(async (updates: { name?: string; email?: string; phone?: string }) => {
+    if (isDemoSession && currentUser) {
+      const next: User = { ...currentUser, ...updates };
+      setCurrentUserState(next);
+      return next;
+    }
+
     const updatedUser = await api.profile.update(updates);
     setCurrentUserState(updatedUser);
 
@@ -259,19 +336,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
 
     return updatedUser;
-  }, [refreshAdminData]);
+  }, [isDemoSession, currentUser, refreshAdminData]);
 
   return (
     <AuthContext.Provider
       value={{
         authStep,
         currentUser,
+        isDemoSession,
         registeredPersons,
         registeredUsers,
         otpEmail,
         pendingSignup,
         verifiedOtpCode,
         login,
+        loginAsDemoRole,
         startSignup,
         verifyOTPOnly,
         completeSignup,
@@ -282,6 +361,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setCurrentUser,
         updateProfile,
         uploadPersons,
+        addRegisteredPersonLocal,
+        updateRegisteredPersonLocal,
         removeRegisteredPerson,
         refreshAdminData,
       }}

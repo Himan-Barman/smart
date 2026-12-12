@@ -1,14 +1,66 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { api, type CalendarResponse } from '../api';
+import '../styles/academicCalendar.css';
+import { ErrorState, LoadingState } from '../components/ui';
+import React, { useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 import {
-  CalendarDays, Plus, Edit3, Trash2, X, Check,
-  BookOpen, FlaskConical, Award, Coffee, Megaphone, ChevronLeft, ChevronRight, History, Clock,
-  Archive, CalendarPlus, ArrowLeft, Info
+  Archive,
+  ArrowLeft,
+  Award,
+  BookOpen,
+  Building2,
+  CalendarDays,
+  CalendarPlus,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Coffee,
+  Edit3,
+  Eye,
+  FlaskConical,
+  History,
+  Info,
+  Megaphone,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
 } from 'lucide-react';
+import { api, type CalendarResponse } from '../api';
+import { useApp, useBreadcrumbs, type NavTrailStep } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
+import {
+  OFFICIAL_GOVERNMENT_HOLIDAYS,
+  WEST_BENGAL_HOLIDAYS_2026,
+  classifyLeaveSource,
+  isGovernmentLeave,
+} from '../data/governmentHolidays';
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  ConfirmDialog,
+  DatePicker,
+  EmptyState,
+  Input,
+  Modal,
+  SearchInput,
+  Select,
+  StatusBadge,
+  Tabs,
+  Textarea,
+  type BadgeVariant,
+} from '../components/ui';
 
-// ─── Types ───────────────────────────────────────────────────────────────────
 type EventType = 'academic' | 'exam' | 'holiday' | 'event' | 'registration';
+type CalendarFilterType = 'all' | EventType;
+type LeavePreset =
+  | 'Govt Holiday'
+  | 'Institutional Leave'
+  | 'Academic Break'
+  | 'Special Leave';
 
 interface CalEvent {
   id: string;
@@ -57,44 +109,176 @@ const mapCalendarResponse = (response: CalendarResponse): AcademicYear[] =>
     })),
   }));
 
-// ─── Config ───────────────────────────────────────────────────────────────────
-const TYPE_CONFIG: Record<EventType, { label: string; color: string; bg: string; Icon: React.FC<any> }> = {
-  academic:     { label: 'Academic',     color: '#3b6cf5', bg: 'rgba(59,108,245,0.08)',  Icon: BookOpen },
-  exam:         { label: 'Examination',  color: '#e5533d', bg: 'rgba(229,83,61,0.08)',   Icon: FlaskConical },
-  holiday:      { label: 'Holiday',      color: '#1a9d5c', bg: 'rgba(26,157,92,0.08)',   Icon: Coffee },
-  event:        { label: 'Event',        color: '#d07a1a', bg: 'rgba(208,122,26,0.08)',  Icon: Megaphone },
-  registration: { label: 'Registration', color: '#6c52e8', bg: 'rgba(108,82,232,0.08)', Icon: Award },
+const TYPE_CONFIG: Record<
+  EventType,
+  {
+    label: string;
+    shortLabel: string;
+    color: string;
+    bg: string;
+    border: string;
+    badgeVariant: BadgeVariant;
+    Icon: React.FC<{ size?: number }>;
+  }
+> = {
+  academic: {
+    label: 'Academic',
+    shortLabel: 'Academic',
+    color: 'var(--color-primary)',
+    bg: 'var(--color-primary-light)',
+    border: 'var(--color-primary-subtle)',
+    badgeVariant: 'info',
+    Icon: BookOpen,
+  },
+  exam: {
+    label: 'Examination',
+    shortLabel: 'Exams',
+    color: 'var(--color-danger)',
+    bg: 'var(--color-danger-bg)',
+    border: 'var(--color-danger-border)',
+    badgeVariant: 'danger',
+    Icon: FlaskConical,
+  },
+  holiday: {
+    label: 'Leaves & Holidays',
+    shortLabel: 'Holiday / Leave',
+    color: 'var(--color-success)',
+    bg: 'var(--color-success-bg)',
+    border: 'var(--color-success-border)',
+    badgeVariant: 'success',
+    Icon: Coffee,
+  },
+  event: {
+    label: 'Campus Event',
+    shortLabel: 'Events',
+    color: 'var(--color-amber-text)',
+    bg: 'var(--color-amber-light)',
+    border: 'var(--color-warning-border)',
+    badgeVariant: 'warning',
+    Icon: Megaphone,
+  },
+  registration: {
+    label: 'Registration',
+    shortLabel: 'Registration',
+    color: 'var(--color-teal)',
+    bg: 'var(--color-teal-light)',
+    border: 'var(--color-success-border)',
+    badgeVariant: 'teal',
+    Icon: Award,
+  },
 };
 
-// ─── Initial Data ─────────────────────────────────────────────────────────────
-const INITIAL_DATA: AcademicYear[] = [
+const BASE_INITIAL_DATA: AcademicYear[] = [
   {
     id: 'ay-2026',
     year: '2026-2027',
     currentYear: true,
     semesters: [
       {
-        num: 1, label: 'Odd Semester (Jul – Nov 2026)',
-        startDate: '2026-07-21', endDate: '2026-11-30',
+        num: 1,
+        label: 'Odd Semester (Jul – Nov 2026)',
+        startDate: '2026-07-21',
+        endDate: '2026-11-30',
         events: [
-          { id: 'e1', title: 'Semester Begins',          startDate: '2026-07-21', type: 'academic',     description: 'All departments commence classes' },
-          { id: 'e2', title: 'Last Date for Admission',  startDate: '2026-08-05', type: 'registration', description: 'Final date for new student enrollment' },
-          { id: 'e3', title: 'Mid-Sem Exams',            startDate: '2026-09-15', endDate: '2026-09-25', type: 'exam', description: 'Internal assessment for all semesters' },
-          { id: 'e4', title: 'Independence Day',         startDate: '2026-08-15', type: 'holiday',      description: 'National Holiday' },
-          { id: 'e5', title: 'Tech Symposium',           startDate: '2026-10-10', endDate: '2026-10-12', type: 'event', description: 'Annual inter-college technical event' },
-          { id: 'e6', title: 'End-Sem Exams',            startDate: '2026-11-10', endDate: '2026-11-30', type: 'exam', description: 'Final exams for Odd Semester' },
+          {
+            id: 'e1',
+            title: 'Semester Begins',
+            startDate: '2026-07-21',
+            type: 'academic',
+            description: 'All departments commence classes',
+          },
+          {
+            id: 'e2',
+            title: 'Last Date for Admission',
+            startDate: '2026-08-05',
+            type: 'registration',
+            description: 'Final date for new student enrollment',
+          },
+          {
+            id: 'e3',
+            title: 'Mid-Sem Exams',
+            startDate: '2026-09-15',
+            endDate: '2026-09-25',
+            type: 'exam',
+            description: 'Internal assessment for all semesters',
+          },
+          {
+            id: 'e4',
+            title: 'Independence Day',
+            startDate: '2026-08-15',
+            type: 'holiday',
+            description: 'West Bengal Government public holiday, List-I',
+          },
+          {
+            id: 'e5',
+            title: 'Tech Symposium',
+            startDate: '2026-10-10',
+            endDate: '2026-10-12',
+            type: 'event',
+            description: 'Annual inter-college technical event',
+          },
+          {
+            id: 'e6',
+            title: 'End-Sem Exams',
+            startDate: '2026-11-10',
+            endDate: '2026-11-30',
+            type: 'exam',
+            description: 'Final exams for Odd Semester',
+          },
         ],
       },
       {
-        num: 2, label: 'Even Semester (Jan – May 2027)',
-        startDate: '2027-01-03', endDate: '2027-05-31',
+        num: 2,
+        label: 'Even Semester (Jan – May 2027)',
+        startDate: '2027-01-03',
+        endDate: '2027-05-31',
         events: [
-          { id: 'e7', title: 'Semester Begins',          startDate: '2027-01-03', type: 'academic',     description: 'Even semester commences' },
-          { id: 'e8', title: 'Republic Day',             startDate: '2027-01-26', type: 'holiday',      description: 'National Holiday' },
-          { id: 'e9', title: 'Mid-Sem Exams',            startDate: '2027-03-03', endDate: '2027-03-12', type: 'exam', description: 'Internal assessment' },
-          { id: 'e10', title: 'Cultural Fest',           startDate: '2027-02-20', endDate: '2027-02-22', type: 'event', description: 'Annual cultural event' },
-          { id: 'e11', title: 'End-Sem Exams',            startDate: '2027-04-28', endDate: '2027-05-20', type: 'exam', description: 'Final exams for Even Semester' },
-          { id: 'e12', title: 'Summer Break',            startDate: '2027-05-21', endDate: '2027-07-20', type: 'holiday', description: 'Annual summer vacation' },
+          {
+            id: 'e7',
+            title: 'Semester Begins',
+            startDate: '2027-01-03',
+            type: 'academic',
+            description: 'Even semester commences',
+          },
+          {
+            id: 'e8',
+            title: 'Republic Day',
+            startDate: '2027-01-26',
+            type: 'holiday',
+            description: 'National Public Holiday under N.I. Act (List-I)',
+          },
+          {
+            id: 'e9',
+            title: 'Mid-Sem Exams',
+            startDate: '2027-03-03',
+            endDate: '2027-03-12',
+            type: 'exam',
+            description: 'Internal assessment',
+          },
+          {
+            id: 'e10',
+            title: 'Cultural Fest',
+            startDate: '2027-02-20',
+            endDate: '2027-02-22',
+            type: 'event',
+            description: 'Annual cultural event',
+          },
+          {
+            id: 'e11',
+            title: 'End-Sem Exams',
+            startDate: '2027-04-28',
+            endDate: '2027-05-20',
+            type: 'exam',
+            description: 'Final exams for Even Semester',
+          },
+          {
+            id: 'e12',
+            title: 'Summer Break',
+            startDate: '2027-05-21',
+            endDate: '2027-05-31',
+            type: 'holiday',
+            description: 'Academic Break · Annual summer recess',
+          },
         ],
       },
     ],
@@ -105,206 +289,111 @@ const INITIAL_DATA: AcademicYear[] = [
     currentYear: false,
     semesters: [
       {
-        num: 1, label: 'Odd Semester (Jul – Nov 2025)',
-        startDate: '2025-07-22', endDate: '2025-11-28',
+        num: 1,
+        label: 'Odd Semester (Jul – Nov 2025)',
+        startDate: '2025-07-22',
+        endDate: '2025-11-28',
         events: [
-          { id: 'p1', title: 'Semester Began',           startDate: '2025-07-22', type: 'academic' },
-          { id: 'p2', title: 'Mid-Sem Exams',            startDate: '2025-09-16', endDate: '2025-09-26', type: 'exam' },
-          { id: 'p3', title: 'Independence Day',         startDate: '2025-08-15', type: 'holiday' },
-          { id: 'p4', title: 'Tech Symposium',           startDate: '2025-10-08', endDate: '2025-10-10', type: 'event' },
-          { id: 'p5', title: 'End-Sem Exams',            startDate: '2025-11-08', endDate: '2025-11-28', type: 'exam' },
+          { id: 'p1', title: 'Semester Began', startDate: '2025-07-22', type: 'academic' },
+          { id: 'p2', title: 'Mid-Sem Exams', startDate: '2025-09-16', endDate: '2025-09-26', type: 'exam' },
+          {
+            id: 'p3',
+            title: 'Independence Day',
+            startDate: '2025-08-15',
+            type: 'holiday',
+            description: 'National Public Holiday under N.I. Act (List-I)',
+          },
+          { id: 'p4', title: 'Tech Symposium', startDate: '2025-10-08', endDate: '2025-10-10', type: 'event' },
+          { id: 'p5', title: 'End-Sem Exams', startDate: '2025-11-08', endDate: '2025-11-28', type: 'exam' },
         ],
       },
       {
-        num: 2, label: 'Even Semester (Jan – May 2026)',
-        startDate: '2026-01-05', endDate: '2026-05-30',
+        num: 2,
+        label: 'Even Semester (Jan – May 2026)',
+        startDate: '2026-01-05',
+        endDate: '2026-05-30',
         events: [
-          { id: 'p6', title: 'Semester Began',           startDate: '2026-01-05', type: 'academic' },
-          { id: 'p7', title: 'Mid-Sem Exams',            startDate: '2026-03-02', endDate: '2026-03-11', type: 'exam' },
-          { id: 'p8', title: 'End-Sem Exams',            startDate: '2026-04-27', endDate: '2026-05-18', type: 'exam' },
+          { id: 'p6', title: 'Semester Began', startDate: '2026-01-05', type: 'academic' },
+          { id: 'p7', title: 'Mid-Sem Exams', startDate: '2026-03-02', endDate: '2026-03-11', type: 'exam' },
+          { id: 'p8', title: 'End-Sem Exams', startDate: '2026-04-27', endDate: '2026-05-18', type: 'exam' },
         ],
       },
     ],
   },
 ];
 
-// ─── Format date helpers ──────────────────────────────────────────────────────
+// ── Date & Merge Utilities ───────────────────────────────────────────────────
+const parseYmd = (ymd: string): Date => {
+  const parts = ymd.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) {
+    return new Date(ymd);
+  }
+  return new Date(parts[0], parts[1] - 1, parts[2]);
+};
+
+const toYmd = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
 const fmtDate = (d: string) => {
   if (!d) return '';
-  return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return parseYmd(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
+const fmtLongDate = (d: string) => {
+  if (!d) return '';
+  return parseYmd(d).toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+};
+
+const fmtShortDayMonth = (d: string) => {
+  const date = parseYmd(d);
+  return {
+    day: date.getDate(),
+    month: date.toLocaleDateString('en-IN', { month: 'short' }),
+    weekday: date.toLocaleDateString('en-IN', { weekday: 'short' }),
+  };
+};
+
+const countInclusiveDays = (start: string, end?: string): number => {
+  if (!end || end === start) return 1;
+  const diffMs = parseYmd(end).getTime() - parseYmd(start).getTime();
+  return Math.max(1, Math.round(diffMs / 86400000) + 1);
+};
+
+const eventOverlapsDate = (ev: CalEvent, dateStr: string): boolean => {
+  if (!ev.endDate || ev.endDate === ev.startDate) return ev.startDate === dateStr;
+  return dateStr >= ev.startDate && dateStr <= ev.endDate;
+};
+
+const eventOverlapsMonth = (ev: CalEvent, year: number, monthIndex: number): boolean => {
+  const monthStart = `${year}-${String(monthIndex + 1).padStart(2, '0')}-01`;
+  const lastDay = new Date(year, monthIndex + 1, 0).getDate();
+  const monthEnd = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+  const evEnd = ev.endDate || ev.startDate;
+  return ev.startDate <= monthEnd && evEnd >= monthStart;
 };
 
 const getDaysArray = (year: number, month: number) => {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstDayOfWeek = new Date(year, month, 1).getDay();
-  const days = [];
+  const days: Array<number | null> = [];
   for (let i = 0; i < firstDayOfWeek; i++) days.push(null);
   for (let i = 1; i <= daysInMonth; i++) days.push(i);
   return days;
 };
 
-// ─── Day Summary Modal ────────────────────────────────────────────────────────
-const DaySummaryModal: React.FC<{
-  dateStr: string;
-  events: CalEvent[];
-  onClose: () => void;
-  isAdmin: boolean;
-  onAddEvent: (dateStr: string) => void;
-  onEditEvent: (ev: CalEvent) => void;
-}> = ({ dateStr, events, onClose, isAdmin, onAddEvent, onEditEvent }) => {
-  const d = new Date(dateStr);
-  const formattedDate = d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const isSunday = d.getDay() === 0;
-  const hasHoliday = events.some(e => e.type === 'holiday');
-
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div style={{ background: '#fff', borderRadius: '24px', padding: '32px', width: '420px', maxWidth: '95vw', boxShadow: '0 24px 64px rgba(0,0,0,0.18)' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '24px', fontWeight: 800, color: isSunday || hasHoliday ? 'var(--accent-red)' : 'var(--text-primary)' }}>
-              {d.getDate()} {d.toLocaleString('default', { month: 'long' })}
-            </h3>
-            <span style={{ fontSize: '14px', color: 'var(--text-muted)', fontWeight: 500 }}>{formattedDate}</span>
-          </div>
-          <button onClick={onClose} style={{ background: 'var(--surface-2)', border: 'none', cursor: 'pointer', padding: '8px', borderRadius: '12px' }}><X size={18} /></button>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '400px', overflowY: 'auto' }}>
-          {events.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px 0' }}>
-              <Info size={32} color="var(--text-muted)" style={{ marginBottom: '12px' }} />
-              <p style={{ margin: 0, color: 'var(--text-muted)' }}>No events scheduled for this day.</p>
-            </div>
-          ) : (
-            events.map(ev => {
-              const cfg = TYPE_CONFIG[ev.type];
-              return (
-                <div key={ev.id} onClick={() => { onClose(); onEditEvent(ev); }} style={{ padding: '16px', borderRadius: '16px', background: cfg.bg, borderLeft: `4px solid ${cfg.color}`, cursor: 'pointer', transition: '0.2s' }} className="hover-lift-subtle">
-                  <div style={{ fontSize: '15px', fontWeight: 700, color: cfg.color, marginBottom: '6px' }}>{ev.title}</div>
-                  <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#fff', padding: '2px 8px', borderRadius: '12px', opacity: 0.8 }}>
-                    {cfg.label}
-                  </div>
-                  {ev.description && <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '8px', lineHeight: 1.5 }}>{ev.description}</div>}
-                </div>
-              )
-            })
-          )}
-        </div>
-
-        {isAdmin && (
-          <button className="btn btn--primary" style={{ width: '100%', marginTop: '24px', padding: '12px', borderRadius: '12px' }} onClick={() => { onClose(); onAddEvent(dateStr); }}>
-            <Plus size={18} /> Add Event to this Date
-          </button>
-        )}
-      </div>
-    </div>
-  );
-};
-
-// ─── Add/Edit Modal ───────────────────────────────────────────────────────────
-const EventModal: React.FC<{
-  event?: Partial<CalEvent>;
-  initialDate?: string;
-  onSave: (ev: Omit<CalEvent, 'id'>) => void;
-  onClose: () => void;
-  onDelete?: () => void;
-  isAdmin: boolean;
-}> = ({ event, initialDate, onSave, onClose, onDelete, isAdmin }) => {
-  const [form, setForm] = useState<Omit<CalEvent, 'id'>>({
-    title: event?.title || '',
-    startDate: event?.startDate || initialDate || '',
-    endDate: event?.endDate || '',
-    type: event?.type || 'academic',
-    description: event?.description || '',
-  });
-  const upd = (k: keyof typeof form, v: any) => setForm(p => ({ ...p, [k]: v }));
-
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div style={{ background: '#fff', borderRadius: '24px', padding: '32px', width: '520px', maxWidth: '95vw', boxShadow: '0 24px 64px rgba(0,0,0,0.18)' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(59,108,245,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <CalendarDays size={24} color="#3b6cf5" />
-            </div>
-            <div>
-              <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 700 }}>{event?.title ? 'Edit Event' : 'New Event'}</h3>
-              {isAdmin && <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Fill in the details below</span>}
-            </div>
-          </div>
-          <button onClick={onClose} style={{ background: 'var(--surface-2)', border: 'none', cursor: 'pointer', padding: '8px', borderRadius: '12px' }}><X size={18} /></button>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <div className="form-group">
-            <label>Event Title</label>
-            <input value={form.title} readOnly={!isAdmin} onChange={e => upd('title', e.target.value)} placeholder="e.g. Mid-Semester Examinations" />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-            <div className="form-group">
-              <label>Start Date</label>
-              <input type="date" value={form.startDate} readOnly={!isAdmin} onChange={e => upd('startDate', e.target.value)} />
-            </div>
-            <div className="form-group">
-              <label>End Date <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span></label>
-              <input type="date" value={form.endDate || ''} readOnly={!isAdmin} onChange={e => upd('endDate', e.target.value)} />
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label>Category</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              {(Object.keys(TYPE_CONFIG) as EventType[]).map(t => {
-                const cfg = TYPE_CONFIG[t];
-                const active = form.type === t;
-                return (
-                  <button key={t} type="button" onClick={() => isAdmin && upd('type', t)}
-                    style={{ padding: '8px 16px', borderRadius: '24px', border: `1.5px solid ${active ? cfg.color : 'var(--glass-border)'}`, background: active ? cfg.bg : 'transparent', color: active ? cfg.color : 'var(--text-secondary)', fontWeight: 600, fontSize: '13px', cursor: isAdmin ? 'pointer' : 'default', transition: '0.2s', opacity: (!isAdmin && !active) ? 0.5 : 1 }}>
-                    {cfg.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label>Description <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span></label>
-            <textarea value={form.description || ''} readOnly={!isAdmin} onChange={e => upd('description', e.target.value)} placeholder="Short description of this event..." rows={3}
-              style={{ resize: 'vertical', fontFamily: 'inherit', fontSize: '14px', borderRadius: '12px' }} />
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: '12px', marginTop: '32px', justifyContent: 'flex-end' }}>
-          {isAdmin && onDelete && (
-            <button className="btn btn--danger" style={{ marginRight: 'auto', borderRadius: '12px', padding: '10px 16px' }} onClick={onDelete}>
-              <Trash2 size={18} style={{ marginRight: '6px' }} /> Delete
-            </button>
-          )}
-          <button className="btn btn--ghost" style={{ borderRadius: '12px', padding: '10px 20px' }} onClick={onClose}>{isAdmin ? 'Cancel' : 'Close'}</button>
-          {isAdmin && (
-            <button className="btn btn--primary" style={{ borderRadius: '12px', padding: '10px 24px' }} onClick={() => form.title && form.startDate && onSave(form)} disabled={!form.title || !form.startDate}>
-              <Check size={18} style={{ marginRight: '6px' }} /> {event?.title ? 'Save Changes' : 'Add Event'}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// ─── Semester Calendar Detail View ────────────────────────────────────────────
-
 const getMonthsInRange = (startDate: string, endDate: string) => {
   if (!startDate || !endDate) return [new Date()];
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  
-  const months = [];
-  let curr = new Date(start.getFullYear(), start.getMonth(), 1);
+  const start = parseYmd(startDate);
+  const end = parseYmd(endDate);
+  const months: Date[] = [];
+  const curr = new Date(start.getFullYear(), start.getMonth(), 1);
   const last = new Date(end.getFullYear(), end.getMonth(), 1);
-  
+
   while (curr <= last) {
     months.push(new Date(curr));
     curr.setMonth(curr.getMonth() + 1);
@@ -312,616 +401,2117 @@ const getMonthsInRange = (startDate: string, endDate: string) => {
   return months.length > 0 ? months : [new Date()];
 };
 
+const normalizeText = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+const mergeOfficialHolidaysIntoYears = (
+  years: AcademicYear[],
+): { years: AcademicYear[]; added: number; existing: number; outside: number } => {
+  const cloned: AcademicYear[] = years.map((y) => ({
+    ...y,
+    semesters: y.semesters.map((s) => ({ ...s, events: [...s.events] })),
+  }));
+
+  let added = 0;
+  let existing = 0;
+  let outside = 0;
+
+  for (const holiday of OFFICIAL_GOVERNMENT_HOLIDAYS) {
+    let targetSem: SemesterData | undefined;
+    for (const year of cloned) {
+      targetSem = year.semesters.find(
+        (sem) => Boolean(sem.startDate && sem.endDate) && holiday.date >= sem.startDate && holiday.date <= sem.endDate,
+      );
+      if (targetSem) break;
+    }
+
+    if (!targetSem) {
+      outside += 1;
+      continue;
+    }
+
+    const dup = targetSem.events.find(
+      (ev) =>
+        ev.type === 'holiday' &&
+        ev.startDate === holiday.date &&
+        (normalizeText(ev.title) === normalizeText(holiday.title) ||
+          normalizeText(ev.title).includes(normalizeText(holiday.title.split('/')[0]))),
+    );
+
+    if (dup) {
+      existing += 1;
+      continue;
+    }
+
+    targetSem.events.push({
+      id: holiday.id,
+      title: holiday.title,
+      startDate: holiday.date,
+      type: 'holiday',
+      description: holiday.description,
+    });
+    added += 1;
+  }
+
+  return { years: cloned, added, existing, outside };
+};
+
+const INITIAL_DATA: AcademicYear[] = mergeOfficialHolidaysIntoYears(BASE_INITIAL_DATA).years;
+
+const formatSemMonthLabel = (semNum: number, startDate: string, endDate: string) => {
+  const baseName = semNum === 1 ? 'Odd Semester' : 'Even Semester';
+  if (!startDate || !endDate) return baseName;
+  const s = parseYmd(startDate);
+  const e = parseYmd(endDate);
+  const sm = s.toLocaleDateString('en-IN', { month: 'short' });
+  const em = e.toLocaleDateString('en-IN', { month: 'short' });
+  const yearLabel = s.getFullYear() === e.getFullYear() ? `${e.getFullYear()}` : `${s.getFullYear()}–${e.getFullYear()}`;
+  return `${baseName} (${sm} – ${em} ${yearLabel})`;
+};
+
+// ── Day Summary Modal ────────────────────────────────────────────────────────
+const DaySummaryModal: React.FC<{
+  dateStr: string;
+  events: CalEvent[];
+  onClose: () => void;
+  isAdmin: boolean;
+  onAddEvent: (dateStr: string, defaultType?: EventType) => void;
+  onInspectOrEditEvent: (ev: CalEvent) => void;
+}> = ({ dateStr, events, onClose, isAdmin, onAddEvent, onInspectOrEditEvent }) => {
+  const d = parseYmd(dateStr);
+  const isSunday = d.getDay() === 0;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`${d.getDate()} ${d.toLocaleString('en-IN', { month: 'long' })}`}
+      subtitle={`${fmtLongDate(dateStr)}${isSunday ? ' · Weekly Holiday (Sunday)' : ''}`}
+      icon={<CalendarDays size={18} />}
+      size="sm"
+      footer={
+        isAdmin ? (
+          <>
+            <Button variant="outline" onClick={onClose}>
+              Close
+            </Button>
+            <Button
+              variant="outline"
+              leftIcon={<Coffee size={14} />}
+              onClick={() => {
+                onClose();
+                onAddEvent(dateStr, 'holiday');
+              }}
+            >
+              Add Leave
+            </Button>
+            <Button
+              variant="primary"
+              leftIcon={<Plus size={15} />}
+              onClick={() => {
+                onClose();
+                onAddEvent(dateStr, 'academic');
+              }}
+            >
+              Add Event
+            </Button>
+          </>
+        ) : (
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        )
+      }
+    >
+      <div className="acal-modal-stack">
+        {events.length === 0 ? (
+          <EmptyState
+            icon={<Info size={20} />}
+            title={isSunday ? 'Sunday · Campus Closed' : 'Regular Instructional Day'}
+            description={
+              isSunday
+                ? 'No examinations or special institutional notices logged on this Sunday.'
+                : 'No academic events or holidays scheduled on this date.'
+            }
+          />
+        ) : (
+          events.map((ev) => {
+            const cfg = TYPE_CONFIG[ev.type];
+            const Icon = cfg.Icon;
+            const leaveTag = ev.type === 'holiday' ? classifyLeaveSource(ev.title, ev.description) : null;
+            return (
+              <button
+                key={ev.id}
+                type="button"
+                className="acal-day-event"
+                style={{
+                  background: cfg.bg,
+                  borderColor: cfg.border,
+                }}
+                onClick={() => {
+                  onClose();
+                  onInspectOrEditEvent(ev);
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <span style={{ fontSize: 14, fontWeight: 700, color: cfg.color }}>{ev.title}</span>
+                  <StatusBadge variant={cfg.badgeVariant} label={leaveTag ?? cfg.shortLabel} icon={<Icon size={12} />} />
+                </div>
+                {ev.description ? (
+                  <p style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', margin: '6px 0 0', lineHeight: 1.45 }}>
+                    {ev.description}
+                  </p>
+                ) : null}
+              </button>
+            );
+          })
+        )}
+      </div>
+    </Modal>
+  );
+};
+
+// ── Read-Only Event / Leave Inspection Modal (Faculty & Students) ────────────
+const EventDetailModal: React.FC<{
+  event: Partial<CalEvent>;
+  semesterLabel?: string;
+  onClose: () => void;
+}> = ({ event, semesterLabel, onClose }) => {
+  const type = event.type || 'academic';
+  const cfg = TYPE_CONFIG[type];
+  const Icon = cfg.Icon;
+  const days = event.startDate ? countInclusiveDays(event.startDate, event.endDate) : 1;
+  const leaveSource =
+    type === 'holiday' && event.title ? classifyLeaveSource(event.title, event.description) : null;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={event.title || 'Calendar Entry'}
+      subtitle={semesterLabel ? `${semesterLabel} · View Only` : 'Official Academic Calendar Entry · View Only'}
+      icon={<Icon size={18} />}
+      size="sm"
+      footer={
+        <Button variant="primary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="acal-detail-modal">
+        <div className="acal-detail-modal__badges">
+          <StatusBadge variant={cfg.badgeVariant} label={cfg.label} icon={<Icon size={12} />} />
+          {leaveSource ? <StatusBadge variant="neutral" label={leaveSource} /> : null}
+          <StatusBadge variant="info" label="View Only" icon={<Eye size={12} />} />
+        </div>
+
+        <div className="acal-detail-modal__grid">
+          <div className="acal-detail-modal__field">
+            <span>{event.endDate && event.endDate !== event.startDate ? 'Start Date' : 'Date'}</span>
+            <strong>{event.startDate ? fmtLongDate(event.startDate) : '—'}</strong>
+          </div>
+          <div className="acal-detail-modal__field">
+            <span>{event.endDate && event.endDate !== event.startDate ? 'End Date & Duration' : 'Duration'}</span>
+            <strong>
+              {event.endDate && event.endDate !== event.startDate
+                ? `${fmtDate(event.endDate)} (${days} days)`
+                : `${days} Day`}
+            </strong>
+          </div>
+        </div>
+
+        <div className="acal-detail-modal__desc">
+          {event.description
+            ? event.description
+            : type === 'holiday'
+              ? 'Official notified holiday / leave in the institutional academic calendar.'
+              : 'Scheduled institutional milestone in the academic calendar.'}
+        </div>
+      </div>
+    </Modal>
+  );
+};
+
+// ── Admin Event & Leave Editor Modal ─────────────────────────────────────────
+const LEAVE_PRESETS: Array<{ label: LeavePreset; desc: string }> = [
+  { label: 'Govt Holiday', desc: 'West Bengal Government holiday' },
+  { label: 'Institutional Leave', desc: 'Institutional Leave · Approved campus holiday' },
+  { label: 'Academic Break', desc: 'Academic Break · Scheduled recess period' },
+  { label: 'Special Leave', desc: 'Special Leave · Administrative campus closure' },
+];
+
+interface SemesterTargetOption {
+  yearId: string;
+  semNum: number;
+  label: string;
+  sem: SemesterData;
+}
+
+const EventEditorModal: React.FC<{
+  event?: Partial<CalEvent>;
+  initialDate?: string;
+  initialType?: EventType;
+  semester?: SemesterData;
+  availableSemesters?: SemesterTargetOption[];
+  selectedTarget?: { yearId: string; semNum: number };
+  onSave: (targetYearId: string, targetSemNum: number, ev: Omit<CalEvent, 'id'>) => void;
+  onClose: () => void;
+  onDelete?: () => void | Promise<void>;
+}> = ({
+  event,
+  initialDate,
+  initialType,
+  semester,
+  availableSemesters,
+  selectedTarget,
+  onSave,
+  onClose,
+  onDelete,
+}) => {
+  const [targetKey, setTargetKey] = useState<string>(() => {
+    if (selectedTarget) return `${selectedTarget.yearId}::${selectedTarget.semNum}`;
+    const first = availableSemesters?.[0];
+    return first ? `${first.yearId}::${first.semNum}` : '';
+  });
+
+  const activeTarget = useMemo(() => {
+    if (availableSemesters && availableSemesters.length > 0) {
+      const found = availableSemesters.find((opt) => `${opt.yearId}::${opt.semNum}` === targetKey);
+      return found ?? availableSemesters[0];
+    }
+    return undefined;
+  }, [availableSemesters, targetKey]);
+
+  const effectiveSem = activeTarget?.sem ?? semester;
+
+  const [form, setForm] = useState<Omit<CalEvent, 'id'>>({
+    title: event?.title || '',
+    startDate: event?.startDate || initialDate || effectiveSem?.startDate || '',
+    endDate: event?.endDate || '',
+    type: event?.type || initialType || 'academic',
+    description: event?.description || '',
+  });
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const upd = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
+    setForm((p) => ({ ...p, [k]: v }));
+
+  const handleTargetChange = (nextKey: string) => {
+    setTargetKey(nextKey);
+    const next = availableSemesters?.find((opt) => `${opt.yearId}::${opt.semNum}` === nextKey);
+    if (next && (!form.startDate || form.startDate < next.sem.startDate || form.startDate > next.sem.endDate)) {
+      setForm((prev) => ({
+        ...prev,
+        startDate: next.sem.startDate,
+        endDate: '',
+      }));
+    }
+  };
+
+  const validationError = useMemo(() => {
+    if (!form.title.trim()) return 'Enter a title for this calendar event or leave.';
+    if (!form.startDate) return 'Select a start date.';
+    const effectiveEnd = form.endDate || form.startDate;
+    if (effectiveEnd < form.startDate) return 'End date cannot be earlier than start date.';
+    if (effectiveSem?.startDate && effectiveSem?.endDate) {
+      if (form.startDate < effectiveSem.startDate || effectiveEnd > effectiveSem.endDate) {
+        return `Dates must stay inside ${effectiveSem.label}: ${fmtDate(effectiveSem.startDate)} – ${fmtDate(effectiveSem.endDate)}.`;
+      }
+    }
+    return '';
+  }, [form, effectiveSem]);
+
+  const applyLeavePreset = (preset: LeavePreset, defaultDesc: string) => {
+    setForm((prev) => ({
+      ...prev,
+      type: 'holiday',
+      description: prev.description?.trim() ? prev.description : defaultDesc,
+      title: prev.title.trim() ? prev.title : preset === 'Academic Break' ? 'Semester Break' : prev.title,
+    }));
+  };
+
+  return (
+    <>
+      <Modal
+        open
+        onClose={onClose}
+        title={event?.id ? `Edit ${form.type === 'holiday' ? 'Leave / Holiday' : 'Event'}` : form.type === 'holiday' ? 'Schedule Leave / Holiday' : 'New Academic Event'}
+        subtitle={effectiveSem ? `${effectiveSem.label} (${fmtDate(effectiveSem.startDate)} – ${fmtDate(effectiveSem.endDate)})` : 'Configure calendar dates and official leave details'}
+        icon={form.type === 'holiday' ? <Coffee size={18} /> : <CalendarDays size={18} />}
+        footer={
+          <>
+            {onDelete ? (
+              <Button
+                variant="destructive"
+                leftIcon={<Trash2 size={15} />}
+                onClick={() => setConfirmDelete(true)}
+                style={{ marginRight: 'auto' }}
+              >
+                Delete
+              </Button>
+            ) : null}
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              leftIcon={<Check size={15} />}
+              onClick={() => {
+                if (validationError) {
+                  toast.error(validationError);
+                  return;
+                }
+                const targetYearId = activeTarget?.yearId ?? selectedTarget?.yearId;
+                const targetSemNum = activeTarget?.semNum ?? selectedTarget?.semNum;
+                if (!targetYearId || !targetSemNum) {
+                  toast.error('Select a target semester.');
+                  return;
+                }
+                onSave(targetYearId, targetSemNum, {
+                  ...form,
+                  title: form.title.trim(),
+                  endDate: form.endDate || undefined,
+                  description: form.description?.trim() || undefined,
+                });
+              }}
+              disabled={Boolean(validationError)}
+            >
+              {event?.id ? 'Save Changes' : form.type === 'holiday' ? 'Save Leave' : 'Add Event'}
+            </Button>
+          </>
+        }
+      >
+        <div className="ui-form-stack">
+          {!event?.id && availableSemesters && availableSemesters.length > 1 ? (
+            <Select
+              label="Target Semester"
+              value={targetKey}
+              onChange={(e) => handleTargetChange(e.target.value)}
+            >
+              {availableSemesters.map((opt) => (
+                <option key={`${opt.yearId}::${opt.semNum}`} value={`${opt.yearId}::${opt.semNum}`}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+          ) : null}
+
+          <div className="ui-field">
+            <span className="ui-field__label">Category</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {(Object.keys(TYPE_CONFIG) as EventType[]).map((t) => {
+                const cfg = TYPE_CONFIG[t];
+                const active = form.type === t;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => upd('type', t)}
+                    className={`acal-filter-chip ${active ? 'is-active' : ''}`}
+                    style={
+                      active
+                        ? { background: cfg.bg, borderColor: cfg.color, color: cfg.color }
+                        : undefined
+                    }
+                  >
+                    {cfg.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {form.type === 'holiday' ? (
+            <div className="ui-field">
+              <span className="ui-field__label">Leave Classification</span>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {LEAVE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="acal-filter-chip"
+                    onClick={() => applyLeavePreset(preset.label, preset.desc)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <Input
+            label={form.type === 'holiday' ? 'Leave / Holiday Name' : 'Event Title'}
+            value={form.title}
+            onChange={(e) => upd('title', e.target.value)}
+            placeholder={
+              form.type === 'holiday'
+                ? 'e.g. Foundation Day Holiday / Special Recess'
+                : 'e.g. Mid-Semester Examinations'
+            }
+          />
+
+          <div className="acal-form-two">
+            <DatePicker
+              label="Start Date"
+              value={form.startDate}
+              min={effectiveSem?.startDate}
+              max={effectiveSem?.endDate}
+              onChange={(e) => upd('startDate', e.target.value)}
+            />
+            <DatePicker
+              label="End Date"
+              hint="Optional (single-day leave if empty)"
+              value={form.endDate || ''}
+              min={form.startDate || effectiveSem?.startDate}
+              max={effectiveSem?.endDate}
+              onChange={(e) => upd('endDate', e.target.value)}
+            />
+          </div>
+
+          <Textarea
+            label="Official Note / Description"
+            hint="Optional"
+            value={form.description || ''}
+            onChange={(e) => upd('description', e.target.value)}
+            placeholder={
+              form.type === 'holiday'
+                ? 'Notification reference, List-I / List-II status, or closure details...'
+                : 'Short description of this academic milestone...'
+            }
+            rows={3}
+          />
+
+          {validationError && form.title ? (
+            <p className="ui-field__error" role="alert">
+              {validationError}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          await onDelete?.();
+          setConfirmDelete(false);
+        }}
+        tone="danger"
+        title="Delete this calendar entry?"
+        itemName={form.title || 'Untitled entry'}
+        description="This entry will be removed from the academic calendar for everyone."
+        confirmLabel="Delete Entry"
+      />
+    </>
+  );
+};
+
+// ── Admin Session Modal (Create / Edit Academic Year & Semesters) ────────────
+const SessionModal: React.FC<{
+  year?: AcademicYear;
+  onSave: (payload: {
+    label: string;
+    isCurrent: boolean;
+    oddStart: string;
+    oddEnd: string;
+    evenStart: string;
+    evenEnd: string;
+  }) => void;
+  onClose: () => void;
+}> = ({ year, onSave, onClose }) => {
+  const oddSem = year?.semesters.find((s) => s.num === 1);
+  const evenSem = year?.semesters.find((s) => s.num === 2);
+
+  const [label, setLabel] = useState(year?.year || '2027-2028');
+  const [isCurrent, setIsCurrent] = useState(year?.currentYear ?? true);
+  const [oddStart, setOddStart] = useState(oddSem?.startDate || '2027-07-19');
+  const [oddEnd, setOddEnd] = useState(oddSem?.endDate || '2027-11-30');
+  const [evenStart, setEvenStart] = useState(evenSem?.startDate || '2028-01-03');
+  const [evenEnd, setEvenEnd] = useState(evenSem?.endDate || '2028-05-31');
+
+  const error = useMemo(() => {
+    if (label.trim().length < 4) return 'Academic year label must be at least 4 characters (e.g., 2027-2028).';
+    if (!oddStart || !oddEnd || !evenStart || !evenEnd) return 'All semester start and end dates are required.';
+    if (oddStart > oddEnd) return 'Odd semester end date must be after its start date.';
+    if (evenStart > evenEnd) return 'Even semester end date must be after its start date.';
+    return '';
+  }, [label, oddStart, oddEnd, evenStart, evenEnd]);
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={year ? `Edit Academic Session · ${year.year}` : 'New Academic Session'}
+      subtitle="Configure academic year label and semester date boundaries"
+      icon={<CalendarPlus size={18} />}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            leftIcon={<Check size={15} />}
+            disabled={Boolean(error)}
+            onClick={() => {
+              if (error) {
+                toast.error(error);
+                return;
+              }
+              onSave({
+                label: label.trim(),
+                isCurrent,
+                oddStart,
+                oddEnd,
+                evenStart,
+                evenEnd,
+              });
+            }}
+          >
+            {year ? 'Update Session' : 'Create Session'}
+          </Button>
+        </>
+      }
+    >
+      <div className="ui-form-stack">
+        <Input
+          label="Academic Year Label"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder="e.g. 2027-2028"
+        />
+
+        <div className="acal-form-two">
+          <DatePicker label="Odd Semester Start" value={oddStart} onChange={(e) => setOddStart(e.target.value)} />
+          <DatePicker label="Odd Semester End" value={oddEnd} onChange={(e) => setOddEnd(e.target.value)} />
+        </div>
+
+        <div className="acal-form-two">
+          <DatePicker label="Even Semester Start" value={evenStart} onChange={(e) => setEvenStart(e.target.value)} />
+          <DatePicker label="Even Semester End" value={evenEnd} onChange={(e) => setEvenEnd(e.target.value)} />
+        </div>
+
+        <label className="acal-check-row">
+          <input
+            type="checkbox"
+            checked={isCurrent}
+            onChange={(e) => setIsCurrent(e.target.checked)}
+          />
+          <span>Set as Active Current Academic Session</span>
+        </label>
+
+        {error ? (
+          <p className="ui-field__error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </Modal>
+  );
+};
+
+// ── Semester Calendar Workbench ──────────────────────────────────────────────
 const SemesterCalendarDetail: React.FC<{
   year: AcademicYear;
   sem: SemesterData;
   onBack: () => void;
   isAdmin: boolean;
-  onAddEvent: (dateStr?: string) => void;
-  onEditEvent: (ev: CalEvent) => void;
-}> = ({ year, sem, onBack, isAdmin, onAddEvent, onEditEvent }) => {
-  const months = getMonthsInRange(sem.startDate, sem.endDate);
+  onAddEvent: (dateStr?: string, defaultType?: EventType) => void;
+  onOpenEvent: (ev: CalEvent) => void;
+}> = ({ year, sem, onBack, isAdmin, onAddEvent, onOpenEvent }) => {
+  const months = useMemo(() => getMonthsInRange(sem.startDate, sem.endDate), [sem.startDate, sem.endDate]);
   const [monthIndex, setMonthIndex] = useState(() => {
     const now = new Date();
-    const idx = months.findIndex(m => m.getMonth() === now.getMonth() && m.getFullYear() === now.getFullYear());
+    const idx = months.findIndex((m) => m.getMonth() === now.getMonth() && m.getFullYear() === now.getFullYear());
     return idx >= 0 ? idx : 0;
   });
 
+  useEffect(() => {
+    if (monthIndex >= months.length) setMonthIndex(0);
+  }, [monthIndex, months.length]);
+
+  const [categoryFilter, setCategoryFilter] = useState<CalendarFilterType>('all');
+  const [agendaScope, setAgendaScope] = useState<'month' | 'semester'>('month');
   const [dayDetailsDate, setDayDetailsDate] = useState<string | null>(null);
 
-  const prevMonth = () => setMonthIndex(prev => Math.max(0, prev - 1));
-  const nextMonth = () => setMonthIndex(prev => Math.min(months.length - 1, prev + 1));
-
   const today = new Date();
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const todayStr = toYmd(today);
+  const todayMonthIdx = months.findIndex(
+    (m) => m.getMonth() === today.getMonth() && m.getFullYear() === today.getFullYear(),
+  );
 
-  const monthDate = months[monthIndex];
+  const monthDate = months[monthIndex] ?? months[0];
   const yearNum = monthDate.getFullYear();
   const monthNum = monthDate.getMonth();
   const days = getDaysArray(yearNum, monthNum);
-  const monthName = monthDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+  const monthName = monthDate.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  const filteredEvents = useMemo(() => {
+    const list =
+      categoryFilter === 'all' ? sem.events : sem.events.filter((ev) => ev.type === categoryFilter);
+    return [...list].sort((a, b) => a.startDate.localeCompare(b.startDate));
+  }, [categoryFilter, sem.events]);
+
+  const agendaEvents = useMemo(() => {
+    if (agendaScope === 'semester') return filteredEvents;
+    return filteredEvents.filter((ev) => eventOverlapsMonth(ev, yearNum, monthNum));
+  }, [agendaScope, filteredEvents, monthNum, yearNum]);
+
+  const countsByType = useMemo(() => {
+    const counts: Record<EventType, number> = {
+      academic: 0,
+      exam: 0,
+      holiday: 0,
+      event: 0,
+      registration: 0,
+    };
+    sem.events.forEach((ev) => {
+      counts[ev.type] += 1;
+    });
+    return counts;
+  }, [sem.events]);
+
+  const prevMonth = () => setMonthIndex((prev) => Math.max(0, prev - 1));
+  const nextMonth = () => setMonthIndex((prev) => Math.min(months.length - 1, prev + 1));
 
   return (
-    <div style={{ animation: 'fade-in 0.3s ease-out' }}>
-      
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <button onClick={onBack} className="btn btn--ghost btn--sm" style={{ padding: '8px', color: 'var(--text-secondary)', background: 'var(--surface-2)', borderRadius: '12px' }}>
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.5px' }}>{sem.label}</h2>
-            <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '2px', fontWeight: 500 }}>
-              {year.year} • {fmtDate(sem.startDate)} to {fmtDate(sem.endDate)}
-            </div>
+    <div className="acal-wrap">
+      <div className="acal-detail-head">
+        <div className="acal-detail-head__left">
+          <Button variant="outline" size="sm" leftIcon={<ArrowLeft size={15} />} onClick={onBack}>
+            Back
+          </Button>
+          <div className="acal-detail-head__titles">
+            <h2>{sem.label}</h2>
+            <p>
+              Academic Year {year.year} · {fmtDate(sem.startDate)} – {fmtDate(sem.endDate)} · {sem.events.length} entries
+            </p>
           </div>
         </div>
-        {isAdmin && (
-          <button className="btn btn--primary" style={{ padding: '8px 16px', borderRadius: '10px' }} onClick={() => onAddEvent()}>
-            <Plus size={14} /> Add Event
-          </button>
-        )}
+
+        <div className="acal-detail-head__actions">
+          <span className={`acal-access-pill ${isAdmin ? 'acal-access-pill--admin' : ''}`}>
+            {isAdmin ? <ShieldCheck size={13} /> : <Eye size={13} />}
+            <span>{isAdmin ? 'Admin Edit Mode' : 'View Only'}</span>
+          </span>
+          {isAdmin ? (
+            <>
+              <Button variant="outline" size="sm" leftIcon={<Coffee size={14} />} onClick={() => onAddEvent(undefined, 'holiday')}>
+                Add Leave
+              </Button>
+              <Button variant="primary" size="sm" leftIcon={<Plus size={15} />} onClick={() => onAddEvent(undefined, 'academic')}>
+                Add Event
+              </Button>
+            </>
+          ) : null}
+        </div>
       </div>
 
-      {/* Single Month Compact Container */}
-      <div style={{ background: '#fff', borderRadius: '20px', border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-card)', overflow: 'hidden' }}>
-        
-        {/* Month Toolbar */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid var(--glass-border)', background: 'var(--surface-1)' }}>
-          <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: 'var(--text-primary)' }}>{monthName}</h3>
-          
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button className="btn btn--outline btn--sm" style={{ padding: '6px', borderRadius: '8px' }} onClick={prevMonth} disabled={monthIndex === 0}>
-              <ChevronLeft size={16} />
-            </button>
-            <button className="btn btn--outline btn--sm" style={{ padding: '6px', borderRadius: '8px' }} onClick={nextMonth} disabled={monthIndex === months.length - 1}>
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
-        
-        {/* Grid */}
-        <div style={{ width: '100%', overflowX: 'auto' }}>
-          <div style={{ minWidth: '600px', display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '1px', background: 'var(--glass-border)' }}>
-            
-            {/* Day Headers */}
-            {dayNames.map(d => (
-              <div key={d} style={{ background: '#fff', padding: '10px', textAlign: 'center', fontWeight: 600, fontSize: '12px', color: d === 'Sun' ? 'var(--accent-red)' : 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                {d}
+      <div className="acal-workbench">
+        <Card>
+          <CardHeader
+            title={monthName}
+            subtitle={`Month ${monthIndex + 1} of ${months.length} · ${sem.events.filter((ev) => eventOverlapsMonth(ev, yearNum, monthNum)).length} items this month`}
+            icon={<CalendarDays size={17} color="var(--color-primary)" />}
+            action={
+              <div className="acal-cal-nav">
+                {todayMonthIdx >= 0 ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setMonthIndex(todayMonthIdx)}
+                    disabled={monthIndex === todayMonthIdx}
+                  >
+                    Today
+                  </Button>
+                ) : null}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<ChevronLeft size={15} />}
+                  aria-label="Previous month"
+                  onClick={prevMonth}
+                  disabled={monthIndex === 0}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<ChevronRight size={15} />}
+                  aria-label="Next month"
+                  onClick={nextMonth}
+                  disabled={monthIndex === months.length - 1}
+                />
               </div>
-            ))}
+            }
+          />
+          <CardBody flush>
+            <div className="acal-cal-month-strip" role="tablist" aria-label="Semester months">
+              {months.map((m, idx) => {
+                const count = sem.events.filter((ev) =>
+                  eventOverlapsMonth(ev, m.getFullYear(), m.getMonth()),
+                ).length;
+                const active = idx === monthIndex;
+                return (
+                  <button
+                    key={`${m.getFullYear()}-${m.getMonth()}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`acal-month-pill ${active ? 'is-active' : ''}`}
+                    onClick={() => setMonthIndex(idx)}
+                  >
+                    <span>{m.toLocaleDateString('en-IN', { month: 'short' })}</span>
+                    {count > 0 ? <span className="acal-month-pill__count">{count}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
 
-            {/* Days Cells */}
-            {days.map((d, i) => {
-              if (!d) return <div key={i} style={{ background: 'var(--surface-1)' }} />;
-              
-              const cellDateStr = `${yearNum}-${String(monthNum + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-              const isToday = cellDateStr === today.toISOString().split('T')[0];
-              const isSunday = i % 7 === 0;
-              
-              const dayEvents = sem.events.filter(ev => {
-                if (!ev.endDate || ev.endDate === ev.startDate) {
-                  return ev.startDate === cellDateStr;
-                } else {
-                  return cellDateStr >= ev.startDate && cellDateStr <= ev.endDate;
-                }
-              });
-
-              const hasHoliday = dayEvents.some(ev => ev.type === 'holiday');
-              const isSpecialDay = isSunday || hasHoliday;
-
-              return (
-                <div key={i} 
-                     onClick={() => setDayDetailsDate(cellDateStr)}
-                     style={{ 
-                       background: isSpecialDay ? 'rgba(229,83,61,0.03)' : '#fff', 
-                       minHeight: '70px', padding: '6px', display: 'flex', flexDirection: 'column', gap: '3px', cursor: 'pointer', transition: 'background 0.2s' 
-                     }}
-                     className="hover-lift-subtle"
-                >
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '4px' }}>
-                    <span style={{ 
-                      width: '24px', height: '24px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', 
-                      fontSize: '12px', fontWeight: isToday ? 700 : 600, 
-                      color: isToday ? '#fff' : (isSpecialDay ? 'var(--accent-red)' : 'var(--text-primary)'), 
-                      background: isToday ? '#3b6cf5' : 'transparent',
-                      boxShadow: isToday ? '0 4px 12px rgba(59,108,245,0.4)' : 'none'
-                    }}>
-                      {d}
+            <div className="acal-cal-filter-bar" role="group" aria-label="Filter calendar categories">
+              <button
+                type="button"
+                className={`acal-filter-chip ${categoryFilter === 'all' ? 'is-active' : ''}`}
+                onClick={() => setCategoryFilter('all')}
+              >
+                All ({sem.events.length})
+              </button>
+              {(Object.keys(TYPE_CONFIG) as EventType[]).map((type) => {
+                const cfg = TYPE_CONFIG[type];
+                const active = categoryFilter === type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    className={`acal-filter-chip ${active ? 'is-active' : ''}`}
+                    style={active ? { background: cfg.bg, borderColor: cfg.border, color: cfg.color } : undefined}
+                    onClick={() => setCategoryFilter(active ? 'all' : type)}
+                  >
+                    <span className="acal-preview-row__dot" style={{ background: cfg.color }} aria-hidden="true" />
+                    <span>
+                      {cfg.shortLabel} ({countsByType[type]})
                     </span>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flex: 1 }}>
-                    {dayEvents.map(ev => {
-                      const cfg = TYPE_CONFIG[ev.type];
-                      const isStart = ev.startDate === cellDateStr;
-                      const isEnd = !ev.endDate || ev.endDate === cellDateStr;
-                      const spans = ev.endDate && ev.endDate !== ev.startDate;
+                  </button>
+                );
+              })}
+            </div>
 
-                      return (
-                        <div key={ev.id} 
-                             style={{ 
-                               fontSize: '10.5px', fontWeight: 600, padding: '3px 6px', margin: '0.5px 0',
-                               background: spans && !isStart && !isEnd ? cfg.color + '1a' : cfg.bg, 
-                               color: cfg.color, 
-                               borderLeft: isStart ? `3px solid ${cfg.color}` : 'none',
-                               borderRadius: spans ? (isStart ? '4px 0 0 4px' : isEnd ? '0 4px 4px 0' : '0') : '4px',
-                               whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                             }}
-                             title={ev.title}
-                        >
-                          {(!spans || isStart || d === 1) && ev.title}
-                        </div>
-                      );
-                    })}
+            <div className="acal-cal-grid-scroll">
+              <div className="acal-cal-grid">
+                {dayNames.map((d) => (
+                  <div
+                    key={d}
+                    className={`acal-cal-weekday ${d === 'Sun' ? 'acal-cal-weekday--sun' : ''}`}
+                  >
+                    {d}
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                ))}
+
+                {days.map((d, i) => {
+                  if (!d) return <div key={`empty-${i}`} className="acal-cal-cell acal-cal-cell--off" />;
+
+                  const cellDateStr = `${yearNum}-${String(monthNum + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                  const isToday = cellDateStr === todayStr;
+                  const isSunday = i % 7 === 0;
+                  const dayEvents = filteredEvents.filter((ev) => eventOverlapsDate(ev, cellDateStr));
+                  const hasHoliday = sem.events.some((ev) => ev.type === 'holiday' && eventOverlapsDate(ev, cellDateStr));
+
+                  const visibleEvents = dayEvents.slice(0, 3);
+                  const hiddenCount = dayEvents.length - visibleEvents.length;
+
+                  return (
+                    <button
+                      key={cellDateStr}
+                      type="button"
+                      className={[
+                        'acal-cal-cell',
+                        isSunday ? 'acal-cal-cell--sun' : '',
+                        hasHoliday ? 'acal-cal-cell--holiday' : '',
+                        isToday ? 'acal-cal-cell--today' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      onClick={() => setDayDetailsDate(cellDateStr)}
+                    >
+                      <div className="acal-cal-cell__num-row">
+                        {isAdmin ? (
+                          <span className="acal-cal-cell__add" aria-hidden="true">
+                            <Plus size={11} />
+                          </span>
+                        ) : null}
+                        <span className="acal-cal-cell__num">{d}</span>
+                      </div>
+
+                      <div className="acal-cal-events">
+                        {visibleEvents.map((ev) => {
+                          const cfg = TYPE_CONFIG[ev.type];
+                          const isStart = ev.startDate === cellDateStr;
+                          const spans = Boolean(ev.endDate && ev.endDate !== ev.startDate);
+                          return (
+                            <div
+                              key={ev.id}
+                              className="acal-cal-pill"
+                              style={{
+                                background: cfg.bg,
+                                color: cfg.color,
+                                borderColor: cfg.border,
+                              }}
+                              title={ev.title}
+                            >
+                              {!spans || isStart || d === 1 ? ev.title : `· ${ev.title}`}
+                            </div>
+                          );
+                        })}
+                        {hiddenCount > 0 ? (
+                          <div className="acal-cal-pill acal-cal-pill--more">+{hiddenCount} more</div>
+                        ) : null}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title={agendaScope === 'month' ? `${monthDate.toLocaleString('en-IN', { month: 'long' })} Schedule` : 'Semester Timeline'}
+            subtitle={`${agendaEvents.length} ${agendaEvents.length === 1 ? 'item' : 'items'} shown`}
+            icon={<Clock size={17} color="var(--color-teal)" />}
+            action={
+              <div className="acal-mini-switch" role="tablist" aria-label="Agenda scope">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={agendaScope === 'month'}
+                  className={agendaScope === 'month' ? 'is-active' : ''}
+                  onClick={() => setAgendaScope('month')}
+                >
+                  Month
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={agendaScope === 'semester'}
+                  className={agendaScope === 'semester' ? 'is-active' : ''}
+                  onClick={() => setAgendaScope('semester')}
+                >
+                  All
+                </button>
+              </div>
+            }
+          />
+          <CardBody flush>
+            {agendaEvents.length === 0 ? (
+              <div style={{ padding: 20 }}>
+                <EmptyState
+                  icon={<CalendarDays size={18} />}
+                  title={agendaScope === 'month' ? 'No entries this month' : 'No matching entries'}
+                  description={
+                    agendaScope === 'month'
+                      ? 'Try switching to "All" or another category filter.'
+                      : 'Events and leaves added for this semester will appear here.'
+                  }
+                />
+              </div>
+            ) : (
+              <div className="acal-agenda-list">
+                {agendaEvents.map((ev) => {
+                  const cfg = TYPE_CONFIG[ev.type];
+                  const Icon = cfg.Icon;
+                  const short = fmtShortDayMonth(ev.startDate);
+                  const isHoliday = ev.type === 'holiday';
+                  const leaveTag = isHoliday ? classifyLeaveSource(ev.title, ev.description) : null;
+                  return (
+                    <button
+                      key={ev.id}
+                      type="button"
+                      className="acal-agenda-row"
+                      onClick={() => onOpenEvent(ev)}
+                    >
+                      <div className="acal-agenda-row__left">
+                        <div
+                          className={`acal-agenda-date ${isHoliday ? 'acal-agenda-date--holiday' : ''}`}
+                          aria-hidden="true"
+                        >
+                          <strong>{short.day}</strong>
+                          <span>{short.month}</span>
+                        </div>
+                        <div className="acal-agenda-info">
+                          <strong>{ev.title}</strong>
+                          <small>
+                            {short.weekday} · {fmtDate(ev.startDate)}
+                            {ev.endDate && ev.endDate !== ev.startDate ? ` – ${fmtDate(ev.endDate)}` : ''}
+                            {leaveTag ? ` · ${leaveTag}` : ''}
+                          </small>
+                        </div>
+                      </div>
+                      <StatusBadge variant={cfg.badgeVariant} label={cfg.shortLabel} icon={<Icon size={12} />} />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </CardBody>
+        </Card>
       </div>
 
-      {dayDetailsDate && (
-        <DaySummaryModal 
-          dateStr={dayDetailsDate} 
-          events={sem.events.filter(ev => {
-            if (!ev.endDate || ev.endDate === ev.startDate) return ev.startDate === dayDetailsDate;
-            return dayDetailsDate >= ev.startDate && dayDetailsDate <= ev.endDate;
-          })} 
+      {dayDetailsDate ? (
+        <DaySummaryModal
+          dateStr={dayDetailsDate}
+          events={sem.events.filter((ev) => eventOverlapsDate(ev, dayDetailsDate))}
           onClose={() => setDayDetailsDate(null)}
           isAdmin={isAdmin}
           onAddEvent={onAddEvent}
-          onEditEvent={onEditEvent}
+          onInspectOrEditEvent={onOpenEvent}
         />
-      )}
+      ) : null}
     </div>
   );
 };
 
-// ─── Main Component ───────────────────────────────────────────────────────────
-const AcademicCalendarView: React.FC = () => {
-  const { currentUser } = useAuth();
+// ── Unified Official Govt & Campus Leaves Directory Tab ──────────────────────
+interface UnifiedLeaveRow {
+  key: string;
+  id?: string;
+  title: string;
+  startDate: string;
+  endDate?: string;
+  description?: string;
+  sourceLabel: ReturnType<typeof classifyLeaveSource>;
+  semester?: SemesterData;
+  year?: AcademicYear;
+  syncedEvent?: CalEvent;
+  coverageLabel: string;
+  coverageVariant: BadgeVariant;
+}
+
+const GovtLeavesDirectory: React.FC<{
+  years: AcademicYear[];
+  isAdmin: boolean;
+  syncingHolidays: boolean;
+  onSyncGovtHolidays: () => void;
+  onAddCustomLeave: (yearId: string, semNum: number) => void;
+  onOpenEvent: (yearId: string, semNum: number, ev: CalEvent) => void;
+  onInspectCatalogHoliday: (entry: UnifiedLeaveRow) => void;
+}> = ({
+  years,
+  isAdmin,
+  syncingHolidays,
+  onSyncGovtHolidays,
+  onAddCustomLeave,
+  onOpenEvent,
+  onInspectCatalogHoliday,
+}) => {
+  const [yearFilter, setYearFilter] = useState<'all' | '2026' | '2025' | '2027'>('2026');
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'list1' | 'list2' | 'campus'>('all');
+  const [query, setQuery] = useState('');
+
+  const findSemesterForDate = (dateStr: string) => {
+    for (const year of years) {
+      const sem = year.semesters.find(
+        (s) => Boolean(s.startDate && s.endDate) && dateStr >= s.startDate && dateStr <= s.endDate,
+      );
+      if (sem) return { year, sem };
+    }
+    return null;
+  };
+
+  const rows = useMemo<UnifiedLeaveRow[]>(() => {
+    const map = new Map<string, UnifiedLeaveRow>();
+
+    // 1) All logged holiday/leave events currently in academic sessions
+    for (const year of years) {
+      for (const sem of year.semesters) {
+        for (const ev of sem.events) {
+          if (ev.type !== 'holiday') continue;
+          const key = `${ev.startDate}::${normalizeText(ev.title.split('/')[0])}`;
+          map.set(key, {
+            key,
+            id: ev.id,
+            title: ev.title,
+            startDate: ev.startDate,
+            endDate: ev.endDate,
+            description: ev.description,
+            sourceLabel: classifyLeaveSource(ev.title, ev.description),
+            semester: sem,
+            year,
+            syncedEvent: ev,
+            coverageLabel: `${sem.num === 1 ? 'Odd Sem' : 'Even Sem'} (${year.year})`,
+            coverageVariant: 'success',
+          });
+        }
+      }
+    }
+
+    // 2) Official Govt Leave catalog entries (2026 48 WB Govt Holidays + 2025/2027 national leaves)
+    for (const entry of OFFICIAL_GOVERNMENT_HOLIDAYS) {
+      const key = `${entry.date}::${normalizeText(entry.title.split('/')[0])}`;
+      if (map.has(key)) continue;
+
+      const match = findSemesterForDate(entry.date);
+      map.set(key, {
+        key,
+        id: entry.id,
+        title: entry.title,
+        startDate: entry.date,
+        description: entry.description,
+        sourceLabel: classifyLeaveSource(entry.title, entry.description),
+        semester: match?.sem,
+        year: match?.year,
+        coverageLabel: match ? 'Pending Admin Sync' : 'Inter-Semester Break',
+        coverageVariant: match ? 'warning' : 'neutral',
+      });
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.startDate.localeCompare(b.startDate));
+  }, [years]);
+
+  const pendingSyncCount = useMemo(
+    () => rows.filter((r) => r.coverageLabel === 'Pending Admin Sync').length,
+    [rows],
+  );
+
+  const filteredRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (yearFilter !== 'all' && !row.startDate.startsWith(`${yearFilter}-`)) return false;
+      if (scopeFilter === 'list1' && row.sourceLabel !== 'Govt Holiday (List-I)' && row.sourceLabel !== 'National Holiday') {
+        return false;
+      }
+      if (scopeFilter === 'list2' && row.sourceLabel !== 'Govt Holiday (List-II)') return false;
+      if (scopeFilter === 'campus' && isGovernmentLeave(row.title, row.description)) return false;
+      if (q) {
+        const hay = `${row.title} ${row.description || ''} ${row.sourceLabel} ${fmtDate(row.startDate)}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [query, rows, scopeFilter, yearFilter]);
+
+  const groupedByMonth = useMemo(() => {
+    const groups = new Map<string, { label: string; items: UnifiedLeaveRow[] }>();
+    for (const item of filteredRows) {
+      const d = parseYmd(item.startDate);
+      const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const label = d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+      const group = groups.get(monthKey);
+      if (group) group.items.push(item);
+      else groups.set(monthKey, { label, items: [item] });
+    }
+    return Array.from(groups.entries());
+  }, [filteredRows]);
+
+  const defaultAdminTarget = useMemo(() => {
+    const current = years.find((y) => y.currentYear) ?? years[0];
+    const sem = current?.semesters[0];
+    return current && sem ? { yearId: current.id, semNum: sem.num } : null;
+  }, [years]);
+
+  return (
+    <section className="acal-section">
+      <div className="acal-section__head">
+        <div className="acal-section__title-row">
+          <Building2 size={17} color="var(--color-success)" aria-hidden="true" />
+          <h2>Government &amp; Official Leaves Directory</h2>
+          <StatusBadge variant="success" label={`${WEST_BENGAL_HOLIDAYS_2026.length} Official 2026 Govt Holidays`} />
+        </div>
+        {isAdmin ? (
+          <div className="acal-section__actions">
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<RefreshCw size={14} />}
+              onClick={onSyncGovtHolidays}
+              disabled={syncingHolidays}
+            >
+              {syncingHolidays ? 'Syncing...' : pendingSyncCount > 0 ? `Sync ${pendingSyncCount} Pending` : 'Sync Govt Leaves'}
+            </Button>
+            {defaultAdminTarget ? (
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<Plus size={14} />}
+                onClick={() => onAddCustomLeave(defaultAdminTarget.yearId, defaultAdminTarget.semNum)}
+              >
+                Add Leave / Holiday
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="acal-leave-toolbar">
+        <div className="acal-leave-filters">
+          {(
+            [
+              { id: '2026', label: '2026 Govt List' },
+              { id: 'all', label: 'All Years' },
+              { id: '2025', label: '2025' },
+              { id: '2027', label: '2027' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`acal-filter-chip ${yearFilter === item.id ? 'is-active' : ''}`}
+              onClick={() => setYearFilter(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+
+          {(
+            [
+              { id: 'all', label: 'All Leaves' },
+              { id: 'list1', label: 'Govt List-I / National' },
+              { id: 'list2', label: 'Govt List-II' },
+              { id: 'campus', label: 'Campus & Breaks' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`acal-filter-chip ${scopeFilter === item.id ? 'is-active' : ''}`}
+              onClick={() => setScopeFilter(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder="Search holiday or month..."
+          ariaLabel="Search government and institutional leaves"
+          className="acal-leave-search"
+        />
+      </div>
+
+      {groupedByMonth.length === 0 ? (
+        <EmptyState
+          icon={<Coffee size={20} />}
+          title="No leaves match your filters"
+          description="Try clearing the search term or switching year / list filters."
+        />
+      ) : (
+        <div className="acal-leave-groups">
+          {groupedByMonth.map(([monthKey, group]) => (
+            <Card key={monthKey}>
+              <CardHeader
+                title={group.label}
+                subtitle={`${group.items.length} ${group.items.length === 1 ? 'holiday' : 'holidays'}`}
+                icon={<CalendarDays size={16} color="var(--color-success)" />}
+              />
+              <CardBody flush>
+                <div className="acal-leave-list">
+                  {group.items.map((item) => {
+                    const short = fmtShortDayMonth(item.startDate);
+                    const isGov = isGovernmentLeave(item.title, item.description);
+                    return (
+                      <div key={item.key} className="acal-leave-row">
+                        <div className="acal-leave-row__left">
+                          <div className="acal-agenda-date acal-agenda-date--holiday" aria-hidden="true">
+                            <strong>{short.day}</strong>
+                            <span>{short.month}</span>
+                          </div>
+                          <div className="acal-leave-row__copy">
+                            <strong>{item.title}</strong>
+                            <span>
+                              {short.weekday}, {fmtDate(item.startDate)}
+                              {item.endDate && item.endDate !== item.startDate ? ` – ${fmtDate(item.endDate)}` : ''}
+                              {item.description ? ` · ${item.description}` : ''}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="acal-leave-row__meta">
+                          <StatusBadge
+                            variant={isGov ? 'success' : 'teal'}
+                            label={item.sourceLabel}
+                          />
+                          <StatusBadge variant={item.coverageVariant} label={item.coverageLabel} />
+                          {item.syncedEvent && item.year && item.semester ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => onOpenEvent(item.year!.id, item.semester!.num, item.syncedEvent!)}
+                            >
+                              {isAdmin ? 'Edit' : 'View'}
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => onInspectCatalogHoliday(item)}
+                            >
+                              View
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardBody>
+            </Card>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+};
+
+// ── Main Academic Calendar View ──────────────────────────────────────────────
+export type AcademicCalendarTab = 'current' | 'leaves' | 'records';
+
+export interface AcademicCalendarTabCounts {
+  current: number;
+  leaves: number;
+  records: number;
+}
+
+interface AcademicCalendarViewProps {
+  onBackToSchedule?: () => void;
+  activeTab?: AcademicCalendarTab;
+  onTabChange?: (tab: AcademicCalendarTab) => void;
+  tabNavTick?: number;
+  onCountsChange?: (counts: AcademicCalendarTabCounts) => void;
+}
+
+const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
+  onBackToSchedule,
+  activeTab: controlledTab,
+  onTabChange,
+  tabNavTick = 0,
+  onCountsChange,
+}) => {
+  const { setCurrentPage } = useApp();
+  const { currentUser, isDemoSession } = useAuth();
   const isAdmin = currentUser?.role === 'admin';
 
-  const [data, setData] = useState<AcademicYear[]>(INITIAL_DATA);
-  const [activeTab, setActiveTab] = useState<'current' | 'records'>('current');
+  const [data, setData] = useState<AcademicYear[]>(isDemoSession ? INITIAL_DATA : []);
+  const [internalTab, setInternalTab] = useState<AcademicCalendarTab>('current');
+  const isControlledTab = controlledTab !== undefined;
+  const activeTab = isControlledTab ? controlledTab : internalTab;
+  const setActiveTab = (next: AcademicCalendarTab) => {
+    if (onTabChange) onTabChange(next);
+    else setInternalTab(next);
+  };
+
+  const [calendarError, setCalendarError] = useState(false);
+  const [calendarLoading, setCalendarLoading] = useState(!isDemoSession);
+  const [reloadTick, setReloadTick] = useState(0);
+
   const [syncingHolidays, setSyncingHolidays] = useState(false);
-  
-  // Modal State
-  const [modal, setModal] = useState<{ yearId: string, semNum: number; event?: CalEvent; initialDate?: string } | null>(null);
-  
-  // Navigation State
-  const [selectedSemester, setSelectedSemester] = useState<{ yearId: string, semNum: number } | null>(null);
+
+  const [eventModal, setEventModal] = useState<{
+    yearId?: string;
+    semNum?: number;
+    event?: Partial<CalEvent>;
+    initialDate?: string;
+    initialType?: EventType;
+    readOnlyCatalog?: boolean;
+    semesterLabel?: string;
+  } | null>(null);
+
+  const [sessionModal, setSessionModal] = useState<{ mode: 'create' | 'edit'; year?: AcademicYear } | null>(null);
+  const [deleteSessionTarget, setDeleteSessionTarget] = useState<AcademicYear | null>(null);
+  const [selectedSemester, setSelectedSemester] = useState<{ yearId: string; semNum: number } | null>(null);
+
+  useBreadcrumbs(
+    (() => {
+      const tabLabel =
+        activeTab === 'current'
+          ? 'Current Session'
+          : activeTab === 'leaves'
+            ? 'Govt & Leave List'
+            : 'Past Records';
+      const steps: NavTrailStep[] = [
+        {
+          label: 'Timetable',
+          onClick: () => {
+            setSelectedSemester(null);
+            if (onBackToSchedule) onBackToSchedule();
+            else setCurrentPage('schedule');
+          },
+        },
+        {
+          label: 'Academic Calendar',
+          onClick: () => {
+            setSelectedSemester(null);
+            setActiveTab('current');
+          },
+        },
+        {
+          label: tabLabel,
+          onClick: selectedSemester ? () => setSelectedSemester(null) : undefined,
+        },
+      ];
+      if (selectedSemester) {
+        const activeYear = data.find((y) => y.id === selectedSemester.yearId);
+        const activeSem = activeYear?.semesters.find((s) => s.num === selectedSemester.semNum);
+        if (activeYear && activeSem) {
+          steps.push({ label: `${activeYear.year} · ${activeSem.label}` });
+        }
+      }
+      return steps;
+    })(),
+    [activeTab, selectedSemester, data, onBackToSchedule, setCurrentPage],
+  );
 
   useEffect(() => {
     const loadCalendar = async () => {
+      if (isDemoSession) return;
+      setCalendarLoading(true);
+      setCalendarError(false);
       try {
         const response = await api.calendar.list();
         setData(mapCalendarResponse(response));
       } catch {
-        setData(INITIAL_DATA);
+        setCalendarError(true);
+      } finally {
+        setCalendarLoading(false);
       }
     };
 
     void loadCalendar();
-  }, []);
+  }, [isDemoSession, reloadTick]);
 
-  // Auto-archive past sessions on mount
+  const hasBackendIds = !isDemoSession;
+
+  const currentSession = data.find((y) => y.currentYear);
+  const pastSessions = data.filter((y) => !y.currentYear).sort((a, b) => b.year.localeCompare(a.year));
+
   useEffect(() => {
-    const today = new Date().toISOString().split('T')[0];
-    let changed = false;
-    const newData = data.map(y => {
-      if (y.currentYear) {
-        let latestDate = '';
-        y.semesters.forEach(s => {
-          if (s.endDate && s.endDate > latestDate) latestDate = s.endDate;
-          s.events.forEach(e => {
-            const d = e.endDate || e.startDate;
-            if (d && d > latestDate) latestDate = d;
-          });
-        });
-        
-        if (latestDate && latestDate < today) {
-          changed = true;
-          return { ...y, currentYear: false };
-        }
-      }
-      return y;
-    });
-
-    if (changed) setData(newData);
-  }, []);
-
-  const currentSession = data.find(y => y.currentYear);
-  const pastSessions = data.filter(y => !y.currentYear).sort((a, b) => b.year.localeCompare(a.year));
-
-  const handleAddNewSession = () => {
-    const yearStr = prompt('Enter new academic year (e.g., 2027-2028):');
-    if (!yearStr) return;
-
-    const oddStart = prompt('Odd semester start date (YYYY-MM-DD):');
-    const oddEnd = prompt('Odd semester end date (YYYY-MM-DD):');
-    const evenStart = prompt('Even semester start date (YYYY-MM-DD):');
-    const evenEnd = prompt('Even semester end date (YYYY-MM-DD):');
-    if (!oddStart || !oddEnd || !evenStart || !evenEnd) return;
-
-    void api.calendar.createYear({
-      label: yearStr,
-      isCurrent: true,
-      semesters: [
-        { semNum: 1, startDate: oddStart, endDate: oddEnd },
-        { semNum: 2, startDate: evenStart, endDate: evenEnd },
-      ],
-    }).then((response) => {
-      setData(mapCalendarResponse(response));
-      setActiveTab('current');
-      window.dispatchEvent(new Event('smart-campus-notifications-updated'));
-    }).catch((error) => {
-      window.alert(error instanceof Error ? error.message : 'Unable to add academic session');
-    });
-  };
-
-  const handleEditSession = (yearId: string) => {
-    const year = data.find(y => y.id === yearId);
-    if (!year) return;
-    const newYearStr = prompt('Edit academic year name:', year.year);
-    if (newYearStr) {
-      void api.calendar.updateYear(yearId, { label: newYearStr }).then((response) => {
-        setData(mapCalendarResponse(response));
-        window.dispatchEvent(new Event('smart-campus-notifications-updated'));
-      }).catch((error) => {
-        window.alert(error instanceof Error ? error.message : 'Unable to update academic session');
-      });
+    if (tabNavTick > 0) {
+      setSelectedSemester(null);
     }
+  }, [tabNavTick]);
+
+  useEffect(() => {
+    onCountsChange?.({
+      current: currentSession?.semesters.length ?? 0,
+      leaves: WEST_BENGAL_HOLIDAYS_2026.length,
+      records: pastSessions.length,
+    });
+  }, [currentSession, pastSessions.length, onCountsChange]);
+
+  const currentTotalEvents = useMemo(
+    () => currentSession?.semesters.reduce((sum, s) => sum + s.events.length, 0) ?? 0,
+    [currentSession],
+  );
+
+  const currentHolidayCount = useMemo(
+    () =>
+      currentSession?.semesters.reduce(
+        (sum, s) => sum + s.events.filter((e) => e.type === 'holiday').length,
+        0,
+      ) ?? 0,
+    [currentSession],
+  );
+
+  const handleSaveSession = async (payload: {
+    label: string;
+    isCurrent: boolean;
+    oddStart: string;
+    oddEnd: string;
+    evenStart: string;
+    evenEnd: string;
+  }) => {
+    if (!isAdmin) return;
+    const isEdit = sessionModal?.mode === 'edit' && sessionModal.year;
+
+    if (hasBackendIds) {
+      try {
+        if (isEdit && sessionModal.year) {
+          const response = await api.calendar.updateYear(sessionModal.year.id, {
+            label: payload.label,
+            isCurrent: payload.isCurrent,
+            semesters: [
+              { semNum: 1, startDate: payload.oddStart, endDate: payload.oddEnd },
+              { semNum: 2, startDate: payload.evenStart, endDate: payload.evenEnd },
+            ],
+          });
+          setData(mapCalendarResponse(response));
+          toast.success(`Updated academic session ${payload.label}`);
+        } else {
+          const response = await api.calendar.createYear({
+            label: payload.label,
+            isCurrent: payload.isCurrent,
+            semesters: [
+              { semNum: 1, startDate: payload.oddStart, endDate: payload.oddEnd },
+              { semNum: 2, startDate: payload.evenStart, endDate: payload.evenEnd },
+            ],
+          });
+          setData(mapCalendarResponse(response));
+          setActiveTab('current');
+          toast.success(`Added academic session ${payload.label}`);
+        }
+        window.dispatchEvent(new Event('smart-campus-notifications-updated'));
+        setSessionModal(null);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Unable to save academic session');
+      }
+      return;
+    }
+
+    setData((prev) => {
+      const normalizedPrev = payload.isCurrent ? prev.map((y) => ({ ...y, currentYear: false })) : prev;
+      if (isEdit && sessionModal.year) {
+        return normalizedPrev.map((y) =>
+          y.id !== sessionModal.year!.id
+            ? y
+            : {
+                ...y,
+                year: payload.label,
+                currentYear: payload.isCurrent,
+                semesters: y.semesters.map((sem) =>
+                  sem.num === 1
+                    ? {
+                        ...sem,
+                        label: formatSemMonthLabel(1, payload.oddStart, payload.oddEnd),
+                        startDate: payload.oddStart,
+                        endDate: payload.oddEnd,
+                      }
+                    : {
+                        ...sem,
+                        label: formatSemMonthLabel(2, payload.evenStart, payload.evenEnd),
+                        startDate: payload.evenStart,
+                        endDate: payload.evenEnd,
+                      },
+                ),
+              },
+        );
+      }
+
+      const newYear: AcademicYear = {
+        id: `ay-${Date.now()}`,
+        year: payload.label,
+        currentYear: payload.isCurrent,
+        semesters: [
+          {
+            num: 1,
+            label: formatSemMonthLabel(1, payload.oddStart, payload.oddEnd),
+            startDate: payload.oddStart,
+            endDate: payload.oddEnd,
+            events: [{ id: `ev-${Date.now()}-1`, title: 'Semester Begins', startDate: payload.oddStart, type: 'academic' }],
+          },
+          {
+            num: 2,
+            label: formatSemMonthLabel(2, payload.evenStart, payload.evenEnd),
+            startDate: payload.evenStart,
+            endDate: payload.evenEnd,
+            events: [{ id: `ev-${Date.now()}-2`, title: 'Semester Begins', startDate: payload.evenStart, type: 'academic' }],
+          },
+        ],
+      };
+      return [newYear, ...normalizedPrev];
+    });
+    if (!isEdit) setActiveTab('current');
+    setSessionModal(null);
+    toast.success(isEdit ? `Updated session ${payload.label}` : `Created session ${payload.label}`);
   };
 
-  const handleDeleteSession = (yearId: string) => {
-    if (confirm('Are you sure you want to delete this entire session?')) {
-      void api.calendar.deleteYear(yearId).then(async () => {
+  const confirmDeleteSession = async () => {
+    if (!deleteSessionTarget || !isAdmin) return;
+    const target = deleteSessionTarget;
+
+    if (hasBackendIds) {
+      try {
+        await api.calendar.deleteYear(target.id);
         const response = await api.calendar.list();
         setData(mapCalendarResponse(response));
         window.dispatchEvent(new Event('smart-campus-notifications-updated'));
-      }).catch((error) => {
-        window.alert(error instanceof Error ? error.message : 'Unable to delete academic session');
-      });
-    }
-  };
-
-  const handleSyncGovernmentHolidays = () => {
-    setSyncingHolidays(true);
-    void api.calendar.syncGovernmentHolidays().then((response) => {
-      setData(mapCalendarResponse(response.calendar));
-      window.dispatchEvent(new Event('smart-campus-notifications-updated'));
-      window.alert(`Government holidays synced. Added ${response.created}, already present ${response.existing}, outside sessions ${response.skipped}.`);
-    }).catch((error) => {
-      window.alert(error instanceof Error ? error.message : 'Unable to sync government holidays');
-    }).finally(() => {
-      setSyncingHolidays(false);
-    });
-  };
-
-  const saveEvent = (yearId: string, semNum: number, eventId: string | undefined, evData: Omit<CalEvent, 'id'>) => {
-    // Check max 5 events limit on the start date before applying changes
-    if (!eventId) {
-      const targetYear = data.find(y => y.id === yearId);
-      const targetSem = targetYear?.semesters.find(s => s.num === semNum);
-      if (targetSem) {
-        const eventsOnDate = targetSem.events.filter(e => e.startDate === evData.startDate).length;
-        if (eventsOnDate >= 5) {
-          alert('Maximum of 5 events are allowed per date. Cannot add event.');
-          return; // Prevent adding the event and keep modal open
-        }
+        toast.success(`Deleted academic session ${target.year}`);
+        setDeleteSessionTarget(null);
+      } catch (error) {
+        throw error;
       }
+      return;
     }
 
+    setData((prev) => prev.filter((y) => y.id !== target.id));
+    toast.success(`Deleted academic session ${target.year}`);
+    setDeleteSessionTarget(null);
+  };
+
+  const handleSyncGovernmentHolidays = async () => {
+    if (!isAdmin) return;
+    setSyncingHolidays(true);
+
+    if (hasBackendIds) {
+      try {
+        const response = await api.calendar.syncGovernmentHolidays();
+        setData(mapCalendarResponse(response.calendar));
+        window.dispatchEvent(new Event('smart-campus-notifications-updated'));
+        toast.success(
+          `Government holidays synced: ${response.created} added, ${response.existing} already present, ${response.skipped} in vacation breaks.`,
+        );
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Unable to sync government holidays');
+      } finally {
+        setSyncingHolidays(false);
+      }
+      return;
+    }
+
+    const merged = mergeOfficialHolidaysIntoYears(data);
+    setData(merged.years);
+    setSyncingHolidays(false);
+    toast.success(
+      `Government holidays synced: ${merged.added} added, ${merged.existing} already present, ${merged.outside} in vacation breaks.`,
+    );
+  };
+
+  const saveEvent = async (
+    yearId: string,
+    semNum: number,
+    eventId: string | undefined,
+    evData: Omit<CalEvent, 'id'>,
+  ) => {
+    if (!isAdmin) return;
     const targetYear = data.find((year) => year.id === yearId);
     const targetSem = targetYear?.semesters.find((semester) => semester.num === semNum);
     const semesterId = targetSem?.id;
 
-    if (semesterId && isAdmin) {
-      const syncCalendar = async () => {
-        if (eventId) {
-          const response = await api.calendar.updateEvent(eventId, {
-            semesterId,
-            title: evData.title,
-            startDate: evData.startDate,
-            endDate: evData.endDate,
-            type: evData.type,
-            description: evData.description,
-          });
-          setData(mapCalendarResponse(response));
-        } else {
-          const response = await api.calendar.createEvent({
-            semesterId,
-            title: evData.title,
-            startDate: evData.startDate,
-            endDate: evData.endDate,
-            type: evData.type,
-            description: evData.description,
-          });
-          setData(mapCalendarResponse(response));
-        }
-      };
-      void syncCalendar().then(() => {
+    if (!eventId && targetSem) {
+      const eventsOnDate = targetSem.events.filter((e) => e.startDate === evData.startDate).length;
+      if (eventsOnDate >= 5) {
+        toast.error('Maximum of 5 events are allowed on a single date.');
+        return;
+      }
+    }
+
+    if (semesterId) {
+      try {
+        const response = eventId
+          ? await api.calendar.updateEvent(eventId, {
+              semesterId,
+              title: evData.title,
+              startDate: evData.startDate,
+              endDate: evData.endDate,
+              type: evData.type,
+              description: evData.description,
+            })
+          : await api.calendar.createEvent({
+              semesterId,
+              title: evData.title,
+              startDate: evData.startDate,
+              endDate: evData.endDate,
+              type: evData.type,
+              description: evData.description,
+            });
+        setData(mapCalendarResponse(response));
         window.dispatchEvent(new Event('smart-campus-notifications-updated'));
-      }).catch((error) => {
-        window.alert(error instanceof Error ? error.message : 'Unable to save calendar event');
-      });
-      setModal(null);
+        toast.success(eventId ? 'Calendar entry updated' : 'Calendar entry added');
+        setEventModal(null);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Unable to save calendar entry');
+      }
       return;
     }
 
-    setData(prev => prev.map(y => {
-      if (y.id !== yearId) return y;
-      return {
-        ...y,
-        semesters: y.semesters.map(s => {
-          if (s.num !== semNum) return s;
-          
-          if (eventId) {
-            return { ...s, events: s.events.map(e => e.id === eventId ? { ...e, ...evData } : e) };
-          }
-          return { ...s, events: [...s.events, { id: `ev-${Date.now()}`, ...evData }] };
-        }),
-      };
-    }));
-
-    setModal(null);
+    setData((prev) =>
+      prev.map((y) =>
+        y.id !== yearId
+          ? y
+          : {
+              ...y,
+              semesters: y.semesters.map((s) => {
+                if (s.num !== semNum) return s;
+                if (eventId) {
+                  return { ...s, events: s.events.map((e) => (e.id === eventId ? { ...e, ...evData } : e)) };
+                }
+                return { ...s, events: [...s.events, { id: `ev-${Date.now()}`, ...evData }] };
+              }),
+            },
+      ),
+    );
+    toast.success(eventId ? 'Calendar entry updated' : 'Calendar entry added');
+    setEventModal(null);
   };
 
-  const deleteEvent = (yearId: string, semNum: number, eventId: string) => {
+  const deleteEvent = async (yearId: string, semNum: number, eventId: string) => {
+    if (!isAdmin) return;
     const targetYear = data.find((year) => year.id === yearId);
     const targetSem = targetYear?.semesters.find((semester) => semester.num === semNum);
 
-    if (targetSem?.id && isAdmin) {
-      void api.calendar.deleteEvent(eventId).then(async () => {
+    if (targetSem?.id) {
+      try {
+        await api.calendar.deleteEvent(eventId);
         const response = await api.calendar.list();
         setData(mapCalendarResponse(response));
         window.dispatchEvent(new Event('smart-campus-notifications-updated'));
-      }).catch((error) => {
-        window.alert(error instanceof Error ? error.message : 'Unable to delete calendar event');
-      });
-      setModal(null);
+        toast.success('Calendar entry deleted');
+        setEventModal(null);
+      } catch (error) {
+        throw error;
+      }
       return;
     }
 
-    setData(prev => prev.map(y => {
-      if (y.id !== yearId) return y;
-      return { ...y, semesters: y.semesters.map(s => s.num !== semNum ? s : { ...s, events: s.events.filter(e => e.id !== eventId) }) };
-    }));
-    setModal(null);
+    setData((prev) =>
+      prev.map((y) =>
+        y.id !== yearId
+          ? y
+          : {
+              ...y,
+              semesters: y.semesters.map((s) =>
+                s.num !== semNum ? s : { ...s, events: s.events.filter((e) => e.id !== eventId) },
+              ),
+            },
+      ),
+    );
+    toast.success('Calendar entry deleted');
+    setEventModal(null);
   };
 
-  const renderSemesterHeading = (sem: SemesterData, yearId: string, isPast: boolean) => {
+  const renderSemesterCard = (sem: SemesterData, yearId: string, isPast: boolean) => {
+    const examCount = sem.events.filter((e) => e.type === 'exam').length;
+    const holidayCount = sem.events.filter((e) => e.type === 'holiday').length;
+    const academicCount = sem.events.length - examCount - holidayCount;
+    const previewEvents = [...sem.events]
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
+      .slice(0, 3);
+
     return (
-      <div key={sem.num} 
-           onClick={() => setSelectedSemester({ yearId, semNum: sem.num })}
-           style={{ background: '#fff', borderRadius: '16px', border: '1px solid var(--glass-border)', boxShadow: 'var(--shadow-card)', marginBottom: '16px', overflow: 'hidden', opacity: isPast ? 0.9 : 1, transition: '0.2s', cursor: 'pointer' }}
-           className="hover-lift">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-            <div style={{ width: 48, height: 48, borderRadius: '14px', background: isPast ? 'var(--surface-3)' : 'linear-gradient(135deg, #3b6cf5, #6c52e8)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <BookOpen size={22} color={isPast ? 'var(--text-secondary)' : '#fff'} />
-            </div>
+      <button
+        key={sem.num}
+        type="button"
+        className={`acal-sem-card ${isPast ? 'acal-sem-card--past' : ''}`}
+        onClick={() => setSelectedSemester({ yearId, semNum: sem.num })}
+      >
+        <div className="acal-sem-card__head">
+          <div className="acal-sem-card__lead">
+            <span className="acal-sem-card__icon" aria-hidden="true">
+              <BookOpen size={18} />
+            </span>
             <div>
-              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>{sem.label}</h3>
-              <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
-                {sem.startDate && sem.endDate && (
-                  <>
-                    <span style={{ fontSize: '13px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Clock size={12} /> {fmtDate(sem.startDate)} → {fmtDate(sem.endDate)}
-                    </span>
-                    <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>•</span>
-                  </>
-                )}
-                <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{sem.events.length} events logged</span>
-              </div>
+              <h3 className="acal-sem-card__title">{sem.label}</h3>
+              {sem.startDate && sem.endDate ? (
+                <span className="acal-sem-card__range">
+                  <Clock size={12} aria-hidden="true" />
+                  {fmtDate(sem.startDate)} – {fmtDate(sem.endDate)}
+                </span>
+              ) : null}
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', color: 'var(--text-muted)' }}>
-            <span style={{ fontSize: '14px', fontWeight: 500, marginRight: '8px' }}>View Calendar</span>
-            <ChevronRight size={20} />
-          </div>
+          <StatusBadge
+            variant={isPast ? 'neutral' : 'info'}
+            label={`${sem.events.length} ${sem.events.length === 1 ? 'Entry' : 'Entries'}`}
+          />
         </div>
-      </div>
+
+        <div className="acal-sem-card__preview">
+          <div className="acal-sem-card__counts">
+            {examCount > 0 ? (
+              <span
+                className="acal-mini-pill"
+                style={{ background: TYPE_CONFIG.exam.bg, color: TYPE_CONFIG.exam.color }}
+              >
+                {examCount} {examCount === 1 ? 'Exam' : 'Exams'}
+              </span>
+            ) : null}
+            {holidayCount > 0 ? (
+              <span
+                className="acal-mini-pill"
+                style={{ background: TYPE_CONFIG.holiday.bg, color: TYPE_CONFIG.holiday.color }}
+              >
+                {holidayCount} {holidayCount === 1 ? 'Leave / Holiday' : 'Leaves & Holidays'}
+              </span>
+            ) : null}
+            {academicCount > 0 ? (
+              <span
+                className="acal-mini-pill"
+                style={{ background: TYPE_CONFIG.academic.bg, color: TYPE_CONFIG.academic.color }}
+              >
+                {academicCount} Academic &amp; Events
+              </span>
+            ) : null}
+          </div>
+
+          {previewEvents.length > 0 ? (
+            <div className="acal-preview-list">
+              {previewEvents.map((ev) => {
+                const cfg = TYPE_CONFIG[ev.type];
+                return (
+                  <div key={ev.id} className="acal-preview-row">
+                    <span className="acal-preview-row__title">
+                      <span className="acal-preview-row__dot" style={{ background: cfg.color }} aria-hidden="true" />
+                      <span>{ev.title}</span>
+                    </span>
+                    <span className="acal-preview-row__date">{fmtDate(ev.startDate)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>No milestones logged yet</span>
+          )}
+        </div>
+
+        <div className="acal-sem-card__foot">
+          <span className="acal-sem-card__meta">Semester {sem.num} Calendar</span>
+          <span className="acal-sem-card__cta">
+            View Calendar <ChevronRight size={14} aria-hidden="true" />
+          </span>
+        </div>
+      </button>
     );
   };
 
-  // Removed early return for selectedSemester
+  const activeDetailYear = selectedSemester ? data.find((y) => y.id === selectedSemester.yearId) : undefined;
+  const activeDetailSem =
+    activeDetailYear && selectedSemester
+      ? activeDetailYear.semesters.find((s) => s.num === selectedSemester.semNum)
+      : undefined;
 
-  // Otherwise, render the Main View
+  const modalSemester = useMemo(() => {
+    if (!eventModal?.yearId || !eventModal?.semNum) return undefined;
+    return data
+      .find((y) => y.id === eventModal.yearId)
+      ?.semesters.find((s) => s.num === eventModal.semNum);
+  }, [data, eventModal]);
+
+  const allSemesterTargets = useMemo<SemesterTargetOption[]>(() => {
+    const ordered = [...data].sort((a, b) => Number(b.currentYear) - Number(a.currentYear) || b.year.localeCompare(a.year));
+    const list: SemesterTargetOption[] = [];
+    for (const yr of ordered) {
+      for (const sem of yr.semesters) {
+        list.push({
+          yearId: yr.id,
+          semNum: sem.num,
+          label: `${yr.year} · ${sem.label}`,
+          sem,
+        });
+      }
+    }
+    return list;
+  }, [data]);
+
+  const modalSemesterLabel = useMemo(() => {
+    if (eventModal?.semesterLabel) return eventModal.semesterLabel;
+    if (!eventModal?.yearId || !modalSemester) return undefined;
+    const yr = data.find((y) => y.id === eventModal.yearId);
+    return yr ? `${modalSemester.label} · ${yr.year}` : modalSemester.label;
+  }, [data, eventModal, modalSemester]);
+
+  if (calendarLoading) return <LoadingState />;
+  if (calendarError) return <ErrorState title="Calendar unavailable" description="We could not load your academic calendar." onRetry={() => setReloadTick(tick => tick + 1)} />;
+
   return (
-    <div style={{ maxWidth: '900px', margin: '0 auto', paddingTop: '0', paddingBottom: '40px' }}>
-      
-      {selectedSemester && data.find(y => y.id === selectedSemester.yearId) && data.find(y => y.id === selectedSemester.yearId)?.semesters.find(s => s.num === selectedSemester.semNum) ? (() => {
-        const activeYear = data.find(y => y.id === selectedSemester.yearId)!;
-        const activeSem = activeYear.semesters.find(s => s.num === selectedSemester.semNum)!;
-        return (
-          <SemesterCalendarDetail 
-            year={activeYear} 
-            sem={activeSem} 
-            onBack={() => setSelectedSemester(null)} 
-            isAdmin={isAdmin}
-            onAddEvent={(dateStr) => setModal({ yearId: activeYear.id, semNum: activeSem.num, initialDate: dateStr })}
-            onEditEvent={(ev) => setModal({ yearId: activeYear.id, semNum: activeSem.num, event: ev })}
-          />
-        );
-      })() : (
+    <div className="acal-wrap">
+      {activeDetailYear && activeDetailSem ? (
+        <SemesterCalendarDetail
+          year={activeDetailYear}
+          sem={activeDetailSem}
+          onBack={() => setSelectedSemester(null)}
+          isAdmin={isAdmin}
+          onAddEvent={(dateStr, defaultType) =>
+            setEventModal({
+              yearId: activeDetailYear.id,
+              semNum: activeDetailSem.num,
+              initialDate: dateStr,
+              initialType: defaultType,
+            })
+          }
+          onOpenEvent={(ev) =>
+            setEventModal({
+              yearId: activeDetailYear.id,
+              semNum: activeDetailSem.num,
+              event: ev,
+            })
+          }
+        />
+      ) : (
         <>
-          {/* ── Top Header Navigation ── */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
-            
-            {/* Toggle / Tabs */}
-            <div style={{ display: 'inline-flex', background: 'var(--surface-2)', padding: '6px', borderRadius: '14px', border: '1px solid var(--glass-border)' }}>
-              <button
-                onClick={() => setActiveTab('current')}
-                style={{
-                  padding: '10px 20px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: activeTab === 'current' ? '#fff' : 'transparent',
-                  color: activeTab === 'current' ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  fontWeight: 600,
-                  fontSize: '15px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  transition: 'all 0.3s ease',
-                  boxShadow: activeTab === 'current' ? '0 4px 12px rgba(0,0,0,0.05)' : 'none'
-                }}
-              >
+          <div className="acal-overview-metrics">
+            <div className="acal-metric-card">
+              <div className="acal-metric-card__icon" aria-hidden="true">
                 <CalendarDays size={18} />
-                Current Session
-                {currentSession && <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent-green)', marginLeft: '2px' }} />}
-              </button>
-              <button
-                onClick={() => setActiveTab('records')}
-                style={{
-                  padding: '10px 20px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: activeTab === 'records' ? '#fff' : 'transparent',
-                  color: activeTab === 'records' ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  fontWeight: 600,
-                  fontSize: '15px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  transition: 'all 0.3s ease',
-                  boxShadow: activeTab === 'records' ? '0 4px 12px rgba(0,0,0,0.05)' : 'none'
-                }}
-              >
-                <History size={18} />
-                Records
-              </button>
+              </div>
+              <div className="acal-metric-card__copy">
+                <strong>{currentSession ? currentSession.year : 'Not Configured'}</strong>
+                <span>Active Academic Session</span>
+              </div>
             </div>
 
-            {/* Add Session Action */}
-            {isAdmin && (
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                <button
-                  className="btn btn--outline"
-                  onClick={handleSyncGovernmentHolidays}
-                  disabled={syncingHolidays}
-                  style={{ padding: '10px 16px', fontSize: '15px', fontWeight: 600 }}
-                >
-                  <CalendarDays size={18} /> {syncingHolidays ? 'Syncing...' : 'Sync Govt Holidays'}
-                </button>
-                <button
-                  className="btn btn--primary"
-                  onClick={handleAddNewSession}
-                  style={{ padding: '10px 20px', fontSize: '15px', fontWeight: 600 }}
-                >
-                  <CalendarPlus size={18} /> Add Session
-                </button>
+            <div className="acal-metric-card">
+              <div className="acal-metric-card__icon acal-metric-card__icon--teal" aria-hidden="true">
+                <CheckCircle2 size={18} />
               </div>
-            )}
+              <div className="acal-metric-card__copy">
+                <strong>{currentTotalEvents}</strong>
+                <span>Active Session Milestones</span>
+              </div>
+            </div>
+
+            <div className="acal-metric-card">
+              <div className="acal-metric-card__icon acal-metric-card__icon--sage" aria-hidden="true">
+                <Coffee size={18} />
+              </div>
+              <div className="acal-metric-card__copy">
+                <strong>{currentHolidayCount > 0 ? currentHolidayCount : WEST_BENGAL_HOLIDAYS_2026.length}</strong>
+                <span>Govt &amp; Campus Leaves</span>
+              </div>
+            </div>
+
+            <div className="acal-metric-card">
+              <div className="acal-metric-card__icon acal-metric-card__icon--amber" aria-hidden="true">
+                {isAdmin ? <ShieldCheck size={18} /> : <Eye size={18} />}
+              </div>
+              <div className="acal-metric-card__copy">
+                <strong>{isAdmin ? 'Admin Controls' : 'View Only'}</strong>
+                <span>{isAdmin ? 'Manage Sessions & Leaves' : 'Set by Administration'}</span>
+              </div>
+            </div>
           </div>
 
-          {/* ── Tab Content ── */}
-          <div style={{ position: 'relative' }}>
-            
-            {/* ── CURRENT SESSION TAB ── */}
-            {activeTab === 'current' && (
-              <div style={{ animation: 'fade-in 0.3s ease-out' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <h2 style={{ margin: 0, fontSize: '20px', color: 'var(--text-primary)' }}>
-                      {currentSession ? `Academic Year ${currentSession.year}` : 'No Active Session'}
-                    </h2>
-                  </div>
-                  {currentSession && isAdmin && (
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button className="btn btn--outline btn--sm" onClick={() => handleEditSession(currentSession.id)}>
-                        <Edit3 size={14} /> Edit Title
-                      </button>
-                      <button className="btn btn--danger btn--sm" onClick={() => handleDeleteSession(currentSession.id)}>
-                        <Trash2 size={14} /> Delete
-                      </button>
-                    </div>
-                  )}
+          {!isControlledTab || isAdmin ? (
+            <div className="acal-toolbar">
+              {!isControlledTab ? (
+                <Tabs
+                  ariaLabel="Academic calendar views"
+                  activeTab={activeTab}
+                  onChange={(id) => setActiveTab(id as AcademicCalendarTab)}
+                  tabs={[
+                    {
+                      id: 'current',
+                      label: 'Current Session',
+                      icon: <CalendarDays size={14} />,
+                      badge: currentSession?.semesters.length ?? 0,
+                    },
+                    {
+                      id: 'leaves',
+                      label: 'Govt & Leave List',
+                      icon: <Coffee size={14} />,
+                      badge: WEST_BENGAL_HOLIDAYS_2026.length,
+                    },
+                    {
+                      id: 'records',
+                      label: 'Past Records',
+                      icon: <History size={14} />,
+                      badge: pastSessions.length,
+                    },
+                  ]}
+                />
+              ) : (
+                <span className="acal-access-pill acal-access-pill--admin">
+                  <ShieldCheck size={13} />
+                  <span>Session &amp; Leave Administration</span>
+                </span>
+              )}
+
+              {isAdmin ? (
+                <div className="acal-toolbar__actions">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<RefreshCw size={14} />}
+                    onClick={handleSyncGovernmentHolidays}
+                    disabled={syncingHolidays}
+                  >
+                    {syncingHolidays ? 'Syncing...' : 'Sync Govt Holidays'}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leftIcon={<CalendarPlus size={14} />}
+                    onClick={() => setSessionModal({ mode: 'create' })}
+                  >
+                    Add Session
+                  </Button>
                 </div>
+              ) : (
+                <span className="acal-access-pill">
+                  <Eye size={13} />
+                  <span>Read-Only Calendar · Official Institutional Schedule</span>
+                </span>
+              )}
+            </div>
+          ) : null}
 
-                {currentSession ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    {currentSession.semesters.map(sem => renderSemesterHeading(sem, currentSession.id, false))}
-                  </div>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--surface-2)', borderRadius: '16px', border: '1px dashed var(--glass-border)' }}>
-                    <CalendarDays size={36} color="var(--text-muted)" style={{ marginBottom: '16px' }} />
-                    <h3 style={{ margin: '0 0 8px', color: 'var(--text-primary)', fontSize: '18px' }}>No Current Session</h3>
-                    <p style={{ margin: 0, color: 'var(--text-muted)' }}>There is no active academic session. Add a new session to get started.</p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ── RECORDS TAB ── */}
-            {activeTab === 'records' && (
-              <div style={{ animation: 'fade-in 0.3s ease-out' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '24px' }}>
-                  <Archive size={20} color="var(--text-secondary)" />
-                  <h2 style={{ margin: 0, fontSize: '20px', color: 'var(--text-secondary)' }}>Archived Records</h2>
+          {activeTab === 'current' ? (
+            <section className="acal-section">
+              <div className="acal-section__head">
+                <div className="acal-section__title-row">
+                  <h2>{currentSession ? `Academic Year ${currentSession.year}` : 'No Active Session'}</h2>
+                  {currentSession ? <StatusBadge variant="success" label="Active Session" /> : null}
                 </div>
-
-                {pastSessions.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--surface-2)', borderRadius: '16px', border: '1px dashed var(--glass-border)' }}>
-                    <History size={36} color="var(--text-muted)" style={{ marginBottom: '16px' }} />
-                    <h3 style={{ margin: '0 0 8px', color: 'var(--text-primary)', fontSize: '18px' }}>No Records Found</h3>
-                    <p style={{ margin: 0, color: 'var(--text-muted)' }}>Past academic sessions will automatically appear here once they conclude.</p>
+                {currentSession && isAdmin ? (
+                  <div className="acal-section__actions">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<Edit3 size={13} />}
+                      onClick={() => setSessionModal({ mode: 'edit', year: currentSession })}
+                    >
+                      Edit Session
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      leftIcon={<Trash2 size={13} />}
+                      onClick={() => setDeleteSessionTarget(currentSession)}
+                    >
+                      Delete
+                    </Button>
                   </div>
-                ) : (
-                  pastSessions.map(session => (
-                    <div key={session.id} style={{ marginBottom: '40px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', padding: '0 8px' }}>
-                        <h3 style={{ margin: 0, fontSize: '18px', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <History size={16} color="var(--text-muted)" /> {session.year}
-                        </h3>
-                        {isAdmin && (
-                          <div style={{ display: 'flex', gap: '8px' }}>
-                            <button className="btn btn--ghost btn--sm" onClick={() => handleEditSession(session.id)}>
-                              <Edit3 size={14} /> Edit
-                            </button>
-                            <button className="btn btn--ghost btn--sm" style={{ color: 'var(--accent-red)' }} onClick={() => handleDeleteSession(session.id)}>
-                              <Trash2 size={14} /> Delete
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        {session.semesters.map(sem => renderSemesterHeading(sem, session.id, true))}
-                      </div>
-                    </div>
-                  ))
-                )}
+                ) : null}
               </div>
-            )}
-          </div>
+
+              {currentSession ? (
+                <div className="acal-sem-grid">
+                  {currentSession.semesters.map((sem) => renderSemesterCard(sem, currentSession.id, false))}
+                </div>
+              ) : (
+                <EmptyState
+                  icon={<CalendarDays size={20} />}
+                  title="No Current Session"
+                  description="There is no active academic session configured right now."
+                />
+              )}
+            </section>
+          ) : null}
+
+          {activeTab === 'leaves' ? (
+            <GovtLeavesDirectory
+              years={data}
+              isAdmin={isAdmin}
+              syncingHolidays={syncingHolidays}
+              onSyncGovtHolidays={handleSyncGovernmentHolidays}
+              onAddCustomLeave={(yearId, semNum) =>
+                setEventModal({ yearId, semNum, initialType: 'holiday' })
+              }
+              onOpenEvent={(yearId, semNum, ev) =>
+                setEventModal({ yearId, semNum, event: ev })
+              }
+              onInspectCatalogHoliday={(item) =>
+                setEventModal({
+                  readOnlyCatalog: true,
+                  semesterLabel:
+                    item.year && item.semester
+                      ? `${item.semester.label} · ${item.year.year}`
+                      : 'Official West Bengal Govt Holiday Notification (2026)',
+                  event: {
+                    title: item.title,
+                    startDate: item.startDate,
+                    endDate: item.endDate,
+                    type: 'holiday',
+                    description: item.description,
+                  },
+                })
+              }
+            />
+          ) : null}
+
+          {activeTab === 'records' ? (
+            <section className="acal-section">
+              <div className="acal-section__head">
+                <div className="acal-section__title-row">
+                  <Archive size={16} color="var(--color-text-secondary)" aria-hidden="true" />
+                  <h2>Archived Academic Records</h2>
+                </div>
+              </div>
+
+              {pastSessions.length === 0 ? (
+                <EmptyState
+                  icon={<History size={20} />}
+                  title="No Archived Records"
+                  description="Past academic sessions will appear here automatically once they conclude."
+                />
+              ) : (
+                pastSessions.map((session) => (
+                  <div key={session.id} className="acal-section">
+                    <div className="acal-section__head">
+                      <div className="acal-section__title-row">
+                        <History size={15} color="var(--color-text-muted)" aria-hidden="true" />
+                        <h2>Academic Year {session.year}</h2>
+                      </div>
+                      {isAdmin ? (
+                        <div className="acal-section__actions">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            leftIcon={<Edit3 size={13} />}
+                            onClick={() => setSessionModal({ mode: 'edit', year: session })}
+                          >
+                            Edit Session
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            leftIcon={<Trash2 size={13} />}
+                            onClick={() => setDeleteSessionTarget(session)}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="acal-sem-grid">
+                      {session.semesters.map((sem) => renderSemesterCard(sem, session.id, true))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </section>
+          ) : null}
         </>
       )}
 
-      {/* ── Modal ── */}
-      {modal && (
-        <EventModal
-          event={modal.event}
-          initialDate={modal.initialDate}
-          onSave={ev => saveEvent(modal.yearId, modal.semNum, modal.event?.id, ev)}
-          onClose={() => setModal(null)}
-          onDelete={modal.event?.id ? () => deleteEvent(modal.yearId, modal.semNum, modal.event!.id) : undefined}
-          isAdmin={isAdmin}
-        />
-      )}
+      {eventModal ? (
+        isAdmin && !eventModal.readOnlyCatalog && eventModal.yearId && eventModal.semNum ? (
+          <EventEditorModal
+            event={eventModal.event}
+            initialDate={eventModal.initialDate}
+            initialType={eventModal.initialType}
+            semester={modalSemester}
+            availableSemesters={activeTab === 'leaves' ? allSemesterTargets : undefined}
+            selectedTarget={{ yearId: eventModal.yearId, semNum: eventModal.semNum }}
+            onSave={(targetYearId, targetSemNum, ev) =>
+              saveEvent(targetYearId, targetSemNum, eventModal.event?.id, ev)
+            }
+            onClose={() => setEventModal(null)}
+            onDelete={
+              eventModal.event?.id
+                ? () => deleteEvent(eventModal.yearId!, eventModal.semNum!, eventModal.event!.id!)
+                : undefined
+            }
+          />
+        ) : (
+          <EventDetailModal
+            event={eventModal.event ?? { startDate: eventModal.initialDate, type: eventModal.initialType }}
+            semesterLabel={modalSemesterLabel}
+            onClose={() => setEventModal(null)}
+          />
+        )
+      ) : null}
 
-      {/* Animations */}
-      <style>{`
-        @keyframes fade-in {
-          from { opacity: 0; transform: translateY(5px); }
-          to { opacity: 1; transform: translateY(0); }
+      {sessionModal && isAdmin ? (
+        <SessionModal
+          year={sessionModal.mode === 'edit' ? sessionModal.year : undefined}
+          onSave={handleSaveSession}
+          onClose={() => setSessionModal(null)}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={Boolean(deleteSessionTarget)}
+        onClose={() => setDeleteSessionTarget(null)}
+        onConfirm={confirmDeleteSession}
+        tone="danger"
+        title="Delete this academic session?"
+        itemName={deleteSessionTarget ? `Academic Year ${deleteSessionTarget.year}` : undefined}
+        description={
+          deleteSessionTarget
+            ? `Permanently delete Academic Year ${deleteSessionTarget.year} along with all semesters, exams, and holiday records inside it?`
+            : ''
         }
-      `}</style>
+        confirmLabel="Delete Session"
+      />
     </div>
   );
 };

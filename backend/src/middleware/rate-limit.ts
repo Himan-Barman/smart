@@ -34,3 +34,9 @@ export const refreshRateLimiter = createJsonRateLimiter({
   skipSuccessfulRequests: true,
   clientMessage: 'Too many session refresh attempts. Please wait a moment and try again.',
 });
+
+export const signupRateLimiter = createJsonRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  clientMessage: 'Too many activation attempts. Please wait a few minutes and try again.',
+});

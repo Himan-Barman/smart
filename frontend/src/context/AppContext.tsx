@@ -1,33 +1,113 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from 'react';
+import toast from 'react-hot-toast';
 import type {
-  Notice,
-  Feedback,
-  Skill,
-  Room,
-  RoomPayload,
-  Booking,
-  Grievance,
+  AdmissionApplication,
+  Assignment,
   AttendanceSession,
   AttendanceStartPayload,
-  ScheduleSlot,
+  Booking,
   Department,
   DepartmentPayload,
   DepartmentSubject,
+  ExamScheduleItem,
+  Feedback,
+  FeeRecord,
+  Grievance,
+  Internship,
+  Notice,
   PageType,
+  Room,
+  RoomPayload,
+  ScheduleSlot,
+  Skill,
+  StudentMarkRecord,
+  SystemActivity,
+  UserRole,
 } from '../types';
 import { api } from '../api';
+import { useAuth } from './AuthContext';
+import {
+  buildDemoBootstrap,
+  computeLetterGrade,
+  DEMO_ACTIVITIES,
+  DEMO_ADMISSIONS,
+  DEMO_ASSIGNMENTS,
+  DEMO_ATTENDANCE_SESSIONS,
+  DEMO_EXAMS,
+  DEMO_FEES,
+  DEMO_MARKS,
+} from '../data/umsInstitutionalData';
+
+const OPS_STORAGE_KEY = 'ums-demo-academic-ops-v2';
+const emptyOpsStore = (): AcademicOpsStore => ({ assignments: [], exams: [], marks: [], fees: [], admissions: [], activities: [] });
+const PAGE_STORAGE_KEY = 'smart-campus-current-page';
+
+interface AcademicOpsStore {
+  assignments: Assignment[];
+  exams: ExamScheduleItem[];
+  marks: StudentMarkRecord[];
+  fees: FeeRecord[];
+  admissions: AdmissionApplication[];
+  activities: SystemActivity[];
+}
+
+const defaultOpsStore = (): AcademicOpsStore => ({
+  assignments: DEMO_ASSIGNMENTS,
+  exams: DEMO_EXAMS,
+  marks: DEMO_MARKS,
+  fees: DEMO_FEES,
+  admissions: DEMO_ADMISSIONS,
+  activities: DEMO_ACTIVITIES,
+});
+
+const loadOpsStore = (): AcademicOpsStore => {
+  try {
+    const raw = sessionStorage.getItem(OPS_STORAGE_KEY);
+    if (!raw) return defaultOpsStore();
+    const parsed = JSON.parse(raw) as Partial<AcademicOpsStore>;
+    return {
+      assignments: parsed.assignments ?? DEMO_ASSIGNMENTS,
+      exams: parsed.exams ?? DEMO_EXAMS,
+      marks: parsed.marks ?? DEMO_MARKS,
+      fees: parsed.fees ?? DEMO_FEES,
+      admissions: parsed.admissions ?? DEMO_ADMISSIONS,
+      activities: parsed.activities ?? DEMO_ACTIVITIES,
+    };
+  } catch {
+    return defaultOpsStore();
+  }
+};
+
+export interface NavTrailStep {
+  label: string;
+  onClick?: () => void;
+}
 
 interface AppState {
   currentPage: PageType;
   setCurrentPage: (page: PageType) => void;
   goBack: () => void;
   canGoBack: boolean;
+  navTrail: NavTrailStep[];
+  setNavTrail: React.Dispatch<React.SetStateAction<NavTrailStep[]>>;
   selectedDepartmentId: string | null;
   setSelectedDepartmentId: (id: string | null) => void;
   selectedCourseKey: string | null;
   setSelectedCourseKey: (key: string | null) => void;
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  dataLoading: boolean;
+  dataError: string | null;
 
   notices: Notice[];
   addNotice: (notice: Omit<Notice, 'id' | 'date' | 'targetLabel'>) => void;
@@ -38,6 +118,7 @@ interface AppState {
   addFeedback: (feedback: Omit<Feedback, 'id' | 'date' | 'status'>) => void;
 
   userSkills: Skill[];
+  internships: Internship[];
   addSkill: (skill: Omit<Skill, 'id'>) => void;
   removeSkill: (id: string) => void;
 
@@ -46,6 +127,7 @@ interface AppState {
   updateRoom: (id: string, room: Partial<RoomPayload>) => Promise<Room>;
   bookings: Booking[];
   addBooking: (booking: Omit<Booking, 'id' | 'status'>) => Promise<Booking>;
+  approveBooking: (id: string) => void;
   cancelBooking: (id: string) => void;
 
   grievances: Grievance[];
@@ -53,11 +135,18 @@ interface AppState {
   updateGrievance: (id: string, updates: Partial<Grievance>) => void;
 
   attendanceSession: AttendanceSession | null;
+  demoAttendanceSessions: AttendanceSession[];
   startAttendanceSession: (payload: AttendanceStartPayload) => Promise<AttendanceSession>;
   stopAttendanceSession: (id?: string) => Promise<AttendanceSession | null>;
   refreshAttendanceSession: (id: string) => Promise<AttendanceSession>;
-  markAttendance: (sessionId: string, qrCode: string) => Promise<{ success: boolean; attendee?: AttendanceSession['attendees'][number]; session?: AttendanceSession; message?: string }>;
-  applyManualAttendance: (sessionId: string, records: Array<{ studentId: string; studentName?: string; present: boolean }>) => Promise<AttendanceSession>;
+  markAttendance: (
+    sessionId: string,
+    qrCode: string,
+  ) => Promise<{ success: boolean; attendee?: AttendanceSession['attendees'][number]; session?: AttendanceSession; message?: string }>;
+  applyManualAttendance: (
+    sessionId: string,
+    records: Array<{ studentId: string; studentName?: string; present: boolean }>,
+  ) => Promise<AttendanceSession>;
 
   schedule: ScheduleSlot[];
   addScheduleSlot: (slot: Omit<ScheduleSlot, 'id'>) => void;
@@ -71,6 +160,33 @@ interface AppState {
   addSubjectToDept: (deptId: string, semester: number, subject: Omit<DepartmentSubject, 'id'>) => void;
   removeSubjectFromDept: (deptId: string, semester: number, subjectId: string) => void;
 
+  // Institutional Academic Operations
+  assignments: Assignment[];
+  createAssignment: (payload: Omit<Assignment, 'id' | 'submissions' | 'status'>) => void;
+  submitAssignment: (assignmentId: string, note: string) => void;
+  gradeAssignment: (assignmentId: string, studentId: string, marks: number, feedback: string) => void;
+
+  exams: ExamScheduleItem[];
+  addExamSchedule: (payload: Omit<ExamScheduleItem, 'id'>) => void;
+  updateExamStatus: (id: string, status: ExamScheduleItem['status']) => void;
+
+  marks: StudentMarkRecord[];
+  upsertStudentMark: (
+    recordId: string,
+    updates: { internalMarks: number; externalMarks: number; status?: 'published' | 'draft' },
+  ) => void;
+  publishDepartmentMarks: (courseCode: string) => void;
+
+  fees: FeeRecord[];
+  recordFeePayment: (feeId: string) => void;
+  issueFeeRecord: (payload: Omit<FeeRecord, 'id' | 'paidAmount' | 'status' | 'receiptNo' | 'paidDate'>) => void;
+
+  admissions: AdmissionApplication[];
+  updateAdmissionStatus: (id: string, status: AdmissionApplication['status'], notes?: string) => void;
+
+  activities: SystemActivity[];
+  logActivity: (action: string, module: string, severity?: SystemActivity['severity']) => void;
+
   refreshAppData: () => Promise<void>;
 }
 
@@ -82,34 +198,9 @@ const getToday = () => new Date().toISOString().split('T')[0] ?? '';
 const replaceById = <T extends { id: string }>(items: T[], id: string, next: T): T[] =>
   items.map((item) => (item.id === id ? next : item));
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => {
-  window.setTimeout(resolve, ms);
-});
-
-const retryRequest = async <T,>(
-  operation: () => Promise<T>,
-  delays: number[] = [500, 1200, 2500],
-): Promise<T> => {
-  let lastError: unknown;
-
-  for (let attempt = 0; attempt <= delays.length; attempt += 1) {
-    try {
-      return await operation();
-    } catch (error) {
-      lastError = error;
-      if (attempt === delays.length) break;
-      await wait(delays[attempt]);
-    }
-  }
-
-  throw lastError;
-};
-
 const notifyNotificationsChanged = () => {
   window.dispatchEvent(new Event('smart-campus-notifications-updated'));
 };
-
-const PAGE_STORAGE_KEY = 'smart-campus-current-page';
 
 const validPages: PageType[] = [
   'dashboard',
@@ -119,6 +210,9 @@ const validPages: PageType[] = [
   'rooms',
   'grievances',
   'attendance',
+  'academics',
+  'fees',
+  'admissions',
   'admin_upload',
   'schedule',
   'departments',
@@ -139,7 +233,6 @@ const getHashPage = (): PageType | null => {
 
 const getStoredPage = (): PageType | null => {
   if (typeof window === 'undefined') return null;
-
   try {
     const value = window.localStorage.getItem(PAGE_STORAGE_KEY);
     return isPageType(value) ? value : null;
@@ -150,21 +243,18 @@ const getStoredPage = (): PageType | null => {
 
 const persistPage = (page: PageType) => {
   if (typeof window === 'undefined') return;
-
   try {
     window.localStorage.setItem(PAGE_STORAGE_KEY, page);
   } catch {
-    // Local storage can be unavailable in restricted browser contexts.
+    // ignore
   }
 };
 
 const writePageRoute = (page: PageType, replace = false) => {
   if (typeof window === 'undefined') return;
-
   persistPage(page);
   const nextHash = `#/${page}`;
   if (window.location.hash === nextHash) return;
-
   if (replace) {
     window.history.replaceState(null, '', nextHash);
   } else {
@@ -175,17 +265,18 @@ const writePageRoute = (page: PageType, replace = false) => {
 const getInitialPage = (): PageType => getHashPage() ?? getStoredPage() ?? 'dashboard';
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { currentUser, isDemoSession } = useAuth();
   const [currentPage, setCurrentPageInternal] = useState<PageType>(() => getInitialPage());
   const [history, setHistory] = useState<PageType[]>([]);
-  
+  const [navTrail, setNavTrail] = useState<NavTrailStep[]>([]);
+
   const setCurrentPage = useCallback((page: PageType) => {
     setCurrentPageInternal((prev) => {
       writePageRoute(page, prev === page);
-
       if (prev !== page) {
         setHistory((h) => [...h, prev].slice(-25));
+        setNavTrail([]);
       }
-
       return page;
     });
   }, []);
@@ -196,6 +287,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       const newHistory = [...h];
       const previousPage = newHistory.pop()!;
       writePageRoute(previousPage);
+      setNavTrail([]);
       setCurrentPageInternal(previousPage);
       return newHistory;
     });
@@ -204,25 +296,75 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string | null>(null);
   const [selectedCourseKey, setSelectedCourseKey] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ums-sidebar-collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ums-sidebar-collapsed', String(sidebarCollapsed));
+    } catch {
+      // ignore
+    }
+  }, [sidebarCollapsed]);
 
   const [notices, setNotices] = useState<Notice[]>([]);
   const [feedbacks, setFeedbacks] = useState<Feedback[]>([]);
   const [userSkills, setUserSkills] = useState<Skill[]>([]);
+  const [internships, setInternships] = useState<Internship[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [grievances, setGrievances] = useState<Grievance[]>([]);
   const [attendanceSession, setAttendanceSession] = useState<AttendanceSession | null>(null);
+  const [demoAttendanceSessions, setDemoAttendanceSessions] = useState<AttendanceSession[]>(isDemoSession ? DEMO_ATTENDANCE_SESSIONS : []);
   const [schedule, setSchedule] = useState<ScheduleSlot[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
+
+  const [opsStore, setOpsStore] = useState<AcademicOpsStore>(() => isDemoSession ? loadOpsStore() : emptyOpsStore());
+
+  useEffect(() => {
+    if (!isDemoSession) return;
+    try {
+      sessionStorage.setItem(OPS_STORAGE_KEY, JSON.stringify(opsStore));
+    } catch {
+      // ignore
+    }
+  }, [opsStore, isDemoSession]);
+
   const activePollInFlightRef = useRef(false);
   const activePollNextAtRef = useRef(0);
   const activePollFailuresRef = useRef(0);
 
-  const refreshAppData = useCallback(async () => {
-    const data = await api.app.bootstrap();
+  const logActivity = useCallback(
+    (action: string, module: string, severity: SystemActivity['severity'] = 'info') => {
+      const next: SystemActivity = {
+        id: `act-${generateId()}`,
+        actor: currentUser?.name ?? 'System',
+        actorRole: (currentUser?.role ?? 'admin') as UserRole,
+        action,
+        module,
+        timestamp: 'Just now',
+        severity,
+      };
+      setOpsStore((prev) => ({
+        ...prev,
+        activities: [next, ...prev.activities].slice(0, 12),
+      }));
+    },
+    [currentUser],
+  );
+
+  const applyBootstrapData = useCallback((data: ReturnType<typeof buildDemoBootstrap>) => {
     setNotices(data.notices);
     setFeedbacks(data.feedbacks);
     setUserSkills(data.userSkills);
+    setInternships(data.internships ?? []);
     setRooms(data.rooms);
     setBookings(data.bookings);
     setGrievances(data.grievances);
@@ -231,19 +373,46 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     setDepartments(data.departments);
   }, []);
 
+  const refreshAppData = useCallback(async () => {
+    const role: UserRole = currentUser?.role ?? 'student';
+    setDataLoading(true);
+    setDataError(null);
+
+    if (isDemoSession) {
+      applyBootstrapData(buildDemoBootstrap(role));
+      setDataLoading(false);
+      return;
+    }
+
+    try {
+      const data = await api.app.bootstrap();
+      applyBootstrapData(data);
+    } catch {
+      setDataError('We could not load your campus records. Check your connection and try again.');
+    } finally {
+      setDataLoading(false);
+    }
+  }, [applyBootstrapData, currentUser?.role, isDemoSession]);
+
+  const recoverMutation = useCallback((error: unknown) => {
+    toast.error(error instanceof Error ? error.message : 'The change could not be saved. Please try again.');
+    void refreshAppData();
+  }, [refreshAppData]);
+
   const refreshSchedule = useCallback(async () => {
-    const nextSchedule = await retryRequest(() => api.schedule.list());
+    if (isDemoSession) return;
+    const nextSchedule = await api.schedule.list();
     setSchedule(nextSchedule);
-  }, []);
+  }, [isDemoSession]);
 
   const refreshNotices = useCallback(async () => {
-    const nextNotices = await retryRequest(() => api.notices.list());
+    if (isDemoSession) return;
+    const nextNotices = await api.notices.list();
     setNotices(nextNotices);
-  }, []);
+  }, [isDemoSession]);
 
   useEffect(() => {
     writePageRoute(currentPage, true);
-    // The initial URL sync should only run once after the provider mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -255,7 +424,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setCurrentPageInternal('dashboard');
         return;
       }
-
       persistPage(routePage);
       setCurrentPageInternal(routePage);
     };
@@ -270,315 +438,858 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, []);
 
   useEffect(() => {
-    void refreshAppData().catch((error) => {
-      console.warn('Unable to load app data', error);
-    });
+    void refreshAppData();
   }, [refreshAppData]);
 
   useEffect(() => {
+    if (isDemoSession) return;
     const refresh = () => {
       void refreshSchedule().catch(() => {});
     };
-
     const interval = window.setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
-
     return () => {
       window.clearInterval(interval);
       window.removeEventListener('focus', refresh);
     };
-  }, [refreshSchedule]);
+  }, [isDemoSession, refreshSchedule, recoverMutation]);
 
   useEffect(() => {
+    if (isDemoSession) return;
     const refresh = () => {
       void refreshNotices().catch(() => {});
     };
-
     const interval = window.setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
     window.addEventListener('smart-campus-notifications-updated', refresh);
-
     return () => {
       window.clearInterval(interval);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('smart-campus-notifications-updated', refresh);
     };
-  }, [refreshNotices]);
+  }, [isDemoSession, refreshNotices]);
 
   useEffect(() => {
+    if (isDemoSession) return;
     const refresh = () => {
       if (activePollInFlightRef.current || Date.now() < activePollNextAtRef.current) return;
-
       activePollInFlightRef.current = true;
-      void api.attendance.getActive().then((session) => {
-        activePollFailuresRef.current = 0;
-        activePollNextAtRef.current = 0;
-        setAttendanceSession(session);
-      }).catch(() => {
-        activePollFailuresRef.current += 1;
-        activePollNextAtRef.current = Date.now() + Math.min(30_000, activePollFailuresRef.current * 5_000);
-      }).finally(() => {
-        activePollInFlightRef.current = false;
-      });
+      void api.attendance
+        .getActive()
+        .then((session) => {
+          activePollFailuresRef.current = 0;
+          activePollNextAtRef.current = 0;
+          setAttendanceSession(session);
+        })
+        .catch(() => {
+          activePollFailuresRef.current += 1;
+          activePollNextAtRef.current = Date.now() + Math.min(30_000, activePollFailuresRef.current * 5_000);
+        })
+        .finally(() => {
+          activePollInFlightRef.current = false;
+        });
     };
 
     const interval = window.setInterval(refresh, 5000);
     window.addEventListener('focus', refresh);
-
     return () => {
       window.clearInterval(interval);
       window.removeEventListener('focus', refresh);
     };
-  }, []);
+  }, [isDemoSession]);
 
-  const addNotice = useCallback((notice: Omit<Notice, 'id' | 'date' | 'targetLabel'>) => {
-    const tempId = `tmp-${generateId()}`;
-    const optimistic: Notice = {
-      ...notice,
-      id: tempId,
-      date: getToday(),
-    };
+  const addNotice = useCallback(
+    (notice: Omit<Notice, 'id' | 'date' | 'targetLabel'>) => {
+      const tempId = `notice-${generateId()}`;
+      const audienceParts = [
+        notice.targetRole && notice.targetRole !== 'all' ? `${notice.targetRole}s` : 'All Campus',
+        notice.targetDepartment || null,
+        notice.targetSemester ? `Sem ${notice.targetSemester}` : null,
+      ].filter(Boolean);
 
-    setNotices((prev) => [optimistic, ...prev]);
+      const optimistic: Notice = {
+        ...notice,
+        id: tempId,
+        date: getToday(),
+        targetLabel: audienceParts.join(' • '),
+      };
 
-    void api.notices.create({ ...notice, author: notice.author }).then((created) => {
-      setNotices((prev) => replaceById(prev, tempId, created));
-      notifyNotificationsChanged();
-    }).catch((error) => {
-      setNotices((prev) => prev.filter((item) => item.id !== tempId));
-      window.alert(error instanceof Error ? error.message : 'Unable to publish notice');
-    });
-  }, []);
+      setNotices((prev) => [optimistic, ...prev]);
+      logActivity(`Published notice: "${notice.title}"`, 'Notice Board', 'info');
 
-  const deleteNotice = useCallback((id: string) => {
-    setNotices((prev) => prev.filter((notice) => notice.id !== id));
-    void api.notices.remove(id);
-  }, []);
+      if (isDemoSession) {
+        toast.success('Notice published to target audience.');
+        return;
+      }
 
-  const addFeedback = useCallback((feedback: Omit<Feedback, 'id' | 'date' | 'status'>) => {
-    const tempId = `tmp-${generateId()}`;
-    const optimistic: Feedback = {
-      ...feedback,
-      id: tempId,
-      date: getToday(),
-      status: 'pending',
-    };
+      void api.notices
+        .create({ ...notice, author: notice.author })
+        .then((created) => {
+          setNotices((prev) => replaceById(prev, tempId, created));
+          notifyNotificationsChanged();
+          toast.success('Notice published.');
+        })
+        .catch((error) => {
+          setNotices((prev) => prev.filter((item) => item.id !== tempId));
+          toast.error(error instanceof Error ? error.message : 'Unable to publish notice');
+        });
+    },
+    [isDemoSession, logActivity],
+  );
 
-    setFeedbacks((prev) => [optimistic, ...prev]);
+  const deleteNotice = useCallback(
+    (id: string) => {
+      setNotices((prev) => prev.filter((notice) => notice.id !== id));
+      logActivity('Removed an institutional notice', 'Notice Board', 'warning');
+      if (isDemoSession) {
+        toast.success('Notice deleted.');
+        return;
+      }
+      void api.notices.remove(id).then(() => toast.success('Notice deleted.')).catch(recoverMutation);
+    },
+    [recoverMutation, isDemoSession, logActivity],
+  );
 
-    void api.feedback.create(feedback).then((created) => {
-      setFeedbacks((prev) => replaceById(prev, tempId, created));
-    });
-  }, []);
+  const addFeedback = useCallback(
+    (feedback: Omit<Feedback, 'id' | 'date' | 'status'>) => {
+      const tempId = `fb-${generateId()}`;
+      const optimistic: Feedback = {
+        ...feedback,
+        id: tempId,
+        date: getToday(),
+        status: 'pending',
+      };
+      setFeedbacks((prev) => [optimistic, ...prev]);
+      logActivity(`Submitted ${feedback.type} feedback`, 'Feedback', 'info');
 
-  const addSkill = useCallback((skill: Omit<Skill, 'id'>) => {
-    const tempId = `tmp-${generateId()}`;
-    const optimistic: Skill = { ...skill, id: tempId };
+      if (isDemoSession) {
+        toast.success('Feedback recorded.');
+        return;
+      }
 
-    setUserSkills((prev) => [...prev, optimistic]);
+      void api.feedback.create(feedback).then((created) => {
+        setFeedbacks((prev) => replaceById(prev, tempId, created));
+        toast.success('Feedback submitted.');
+      }).catch(recoverMutation);
+    },
+    [recoverMutation, isDemoSession, logActivity],
+  );
 
-    void api.skills.create(skill).then((created) => {
-      setUserSkills((prev) => replaceById(prev, tempId, created));
-    });
-  }, []);
+  const addSkill = useCallback(
+    (skill: Omit<Skill, 'id'>) => {
+      const tempId = `sk-${generateId()}`;
+      const optimistic: Skill = { ...skill, id: tempId };
+      setUserSkills((prev) => [...prev, optimistic]);
+      if (isDemoSession) {
+        toast.success(`Added skill: ${skill.name}`);
+        return;
+      }
+      void api.skills.create(skill).then((created) => {
+        setUserSkills((prev) => replaceById(prev, tempId, created));
+      }).catch(recoverMutation);
+    },
+    [recoverMutation, isDemoSession],
+  );
 
-  const removeSkill = useCallback((id: string) => {
-    setUserSkills((prev) => prev.filter((skill) => skill.id !== id));
-    void api.skills.remove(id);
-  }, []);
+  const removeSkill = useCallback(
+    (id: string) => {
+      setUserSkills((prev) => prev.filter((skill) => skill.id !== id));
+      if (!isDemoSession) {
+        void api.skills.remove(id).catch(recoverMutation);
+      }
+    },
+    [recoverMutation, isDemoSession],
+  );
 
-  const addBooking = useCallback(async (booking: Omit<Booking, 'id' | 'status'>): Promise<Booking> => {
-    const tempId = `tmp-${generateId()}`;
-    const optimistic: Booking = {
-      ...booking,
-      id: tempId,
-      status: 'pending',
-    };
+  const addBooking = useCallback(
+    async (booking: Omit<Booking, 'id' | 'status'>): Promise<Booking> => {
+      const tempId = `bk-${generateId()}`;
+      const optimistic: Booking = {
+        ...booking,
+        id: tempId,
+        status: currentUser?.role === 'admin' ? 'confirmed' : 'pending',
+      };
+      setBookings((prev) => [optimistic, ...prev]);
+      logActivity(`Requested booking for ${booking.roomName}`, 'Room Booking', 'info');
 
-    setBookings((prev) => [optimistic, ...prev]);
+      if (isDemoSession) {
+        toast.success('Room booking submitted.');
+        return optimistic;
+      }
 
-    try {
-      const created = await api.bookings.create(booking);
-      setBookings((prev) => replaceById(prev, tempId, created));
-      notifyNotificationsChanged();
+      try {
+        const created = await api.bookings.create(booking);
+        setBookings((prev) => replaceById(prev, tempId, created));
+        notifyNotificationsChanged();
+        return created;
+      } catch (error) {
+        setBookings((prev) => prev.filter((item) => item.id !== tempId));
+        throw error;
+      }
+    },
+    [currentUser?.role, isDemoSession, logActivity],
+  );
+
+  const approveBooking = useCallback(
+    (id: string) => {
+      if (!isDemoSession) { toast.error('This reservation cannot be approved here. Please contact the campus office.'); return; }
+      setBookings((prev) =>
+        prev.map((booking) => (booking.id === id ? { ...booking, status: 'confirmed' as const } : booking)),
+      );
+      logActivity('Approved pending room reservation', 'Room Booking', 'success');
+      toast.success('Room booking approved.');
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const addRoom = useCallback(
+    async (room: RoomPayload): Promise<Room> => {
+      if (isDemoSession) {
+        const created: Room = { ...room, id: `rm-${generateId()}` };
+        setRooms((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
+        toast.success(`Added room ${room.name}`);
+        return created;
+      }
+      const created = await api.rooms.create(room);
+      setRooms((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
       return created;
-    } catch (error) {
-      setBookings((prev) => prev.filter((item) => item.id !== tempId));
-      throw error;
-    }
-  }, []);
+    },
+    [isDemoSession],
+  );
 
-  const addRoom = useCallback(async (room: RoomPayload): Promise<Room> => {
-    const created = await api.rooms.create(room);
-    setRooms((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
-    return created;
-  }, []);
+  const updateRoom = useCallback(
+    async (id: string, room: Partial<RoomPayload>): Promise<Room> => {
+      if (isDemoSession) {
+        let updatedRoom: Room | undefined;
+        setRooms((prev) =>
+          prev
+            .map((r) => {
+              if (r.id !== id) return r;
+              updatedRoom = { ...r, ...room };
+              return updatedRoom;
+            })
+            .sort((a, b) => a.name.localeCompare(b.name)),
+        );
+        return updatedRoom!;
+      }
+      const updated = await api.rooms.update(id, room);
+      setRooms((prev) => replaceById(prev, id, updated).sort((a, b) => a.name.localeCompare(b.name)));
+      return updated;
+    },
+    [isDemoSession],
+  );
 
-  const updateRoom = useCallback(async (id: string, room: Partial<RoomPayload>): Promise<Room> => {
-    const updated = await api.rooms.update(id, room);
-    setRooms((prev) => replaceById(prev, id, updated).sort((a, b) => a.name.localeCompare(b.name)));
-    return updated;
-  }, []);
+  const cancelBooking = useCallback(
+    (id: string) => {
+      setBookings((prev) =>
+        prev.map((booking) => (booking.id === id ? { ...booking, status: 'cancelled' as const } : booking)),
+      );
+      logActivity('Cancelled room booking', 'Room Booking', 'warning');
+      if (isDemoSession) {
+        toast.success('Booking cancelled.');
+        return;
+      }
+      void api.bookings.cancel(id).then((updated) => {
+        setBookings((prev) => replaceById(prev, id, updated));
+      }).catch(recoverMutation);
+    },
+    [recoverMutation, isDemoSession, logActivity],
+  );
 
-  const cancelBooking = useCallback((id: string) => {
-    setBookings((prev) =>
-      prev.map((booking) => (booking.id === id ? { ...booking, status: 'cancelled' as const } : booking)),
-    );
+  const addGrievance = useCallback(
+    (grievance: Omit<Grievance, 'id' | 'date' | 'status'>) => {
+      const tempId = `grv-${generateId()}`;
+      const optimistic: Grievance = {
+        ...grievance,
+        id: tempId,
+        date: getToday(),
+        status: 'submitted',
+      };
+      setGrievances((prev) => [optimistic, ...prev]);
+      logActivity(`Submitted grievance: "${grievance.subject}"`, 'Grievances', 'warning');
 
-    void api.bookings.cancel(id).then((updated) => {
-      setBookings((prev) => replaceById(prev, id, updated));
-    });
-  }, []);
+      if (isDemoSession) {
+        toast.success('Grievance submitted.');
+        return;
+      }
+      void api.grievances.create(grievance).then((created) => {
+        setGrievances((prev) => replaceById(prev, tempId, created));
+      }).catch(recoverMutation);
+    },
+    [recoverMutation, isDemoSession, logActivity],
+  );
 
-  const addGrievance = useCallback((grievance: Omit<Grievance, 'id' | 'date' | 'status'>) => {
-    const tempId = `tmp-${generateId()}`;
-    const optimistic: Grievance = {
-      ...grievance,
-      id: tempId,
-      date: getToday(),
-      status: 'submitted',
-    };
+  const updateGrievance = useCallback(
+    (id: string, updates: Partial<Grievance>) => {
+      setGrievances((prev) => prev.map((grievance) => (grievance.id === id ? { ...grievance, ...updates } : grievance)));
+      logActivity(`Updated grievance status to ${updates.status ?? 'escalated'}`, 'Grievances', 'success');
+      if (isDemoSession) {
+        toast.success('Grievance updated.');
+        return;
+      }
+      void api.grievances.update(id, updates).then((updated) => {
+        setGrievances((prev) => replaceById(prev, id, updated));
+      }).catch(recoverMutation);
+    },
+    [recoverMutation, isDemoSession, logActivity],
+  );
 
-    setGrievances((prev) => [optimistic, ...prev]);
-
-    void api.grievances.create(grievance).then((created) => {
-      setGrievances((prev) => replaceById(prev, tempId, created));
-    });
-  }, []);
-
-  const updateGrievance = useCallback((id: string, updates: Partial<Grievance>) => {
-    setGrievances((prev) => prev.map((grievance) => (grievance.id === id ? { ...grievance, ...updates } : grievance)));
-    void api.grievances.update(id, updates).then((updated) => {
-      setGrievances((prev) => replaceById(prev, id, updated));
-    });
-  }, []);
-
-  const startAttendanceSession = useCallback(async (payload: AttendanceStartPayload): Promise<AttendanceSession> => {
-    const session = await api.attendance.start(payload);
-    setAttendanceSession(session);
-    return session;
-  }, []);
-
-  const stopAttendanceSession = useCallback(async (id?: string): Promise<AttendanceSession | null> => {
-    const sessionId = id ?? attendanceSession?.id;
-    if (!sessionId) return null;
-
-    const session = await api.attendance.stop(sessionId);
-    setAttendanceSession(session.isActive ? session : null);
-    return session;
-  }, [attendanceSession]);
-
-  const refreshAttendanceSession = useCallback(async (id: string): Promise<AttendanceSession> => {
-    const session = await api.attendance.refresh(id);
-    setAttendanceSession(session);
-    return session;
-  }, []);
-
-  const markAttendance = useCallback(async (
-    sessionId: string,
-    qrCode: string,
-  ): Promise<{ success: boolean; attendee?: AttendanceSession['attendees'][number]; session?: AttendanceSession; message?: string }> => {
-    const result = await api.attendance.mark(sessionId, { qrCode });
-    if (result.session) {
-      setAttendanceSession(result.session);
-    } else if (result.attendee) {
-      setAttendanceSession((prev) => {
-        if (!prev || prev.id !== sessionId) return prev;
-        const attendees = prev.attendees.some((attendee) => attendee.id === result.attendee?.id)
-          ? prev.attendees.map((attendee) => (attendee.id === result.attendee?.id ? result.attendee! : attendee))
-          : [...prev.attendees, result.attendee!];
-        return { ...prev, attendees };
-      });
-    }
-    return result;
-  }, []);
-
-  const applyManualAttendance = useCallback(async (
-    sessionId: string,
-    records: Array<{ studentId: string; studentName?: string; present: boolean }>,
-  ): Promise<AttendanceSession> => {
-    const session = await api.attendance.manual(sessionId, { records });
-    setAttendanceSession((prev) => (prev?.id === session.id ? session : prev));
-    return session;
-  }, []);
-
-  const addScheduleSlot = useCallback((slot: Omit<ScheduleSlot, 'id'>) => {
-    const tempId = `tmp-${generateId()}`;
-    const optimistic: ScheduleSlot = { ...slot, id: tempId };
-
-    setSchedule((prev) => [...prev, optimistic]);
-
-    void api.schedule.create(slot).then((created) => {
-      setSchedule((prev) => replaceById(prev, tempId, created));
-      notifyNotificationsChanged();
-    }).catch((error) => {
-      setSchedule((prev) => prev.filter((item) => item.id !== tempId));
-      window.alert(error instanceof Error ? error.message : 'Unable to add schedule slot');
-    });
-  }, []);
-
-  const updateScheduleSlot = useCallback((id: string, updates: Partial<ScheduleSlot>) => {
-    setSchedule((prev) => prev.map((slot) => (slot.id === id ? { ...slot, ...updates } : slot)));
-
-    void api.schedule.update(id, updates).then((updated) => {
-      setSchedule((prev) => replaceById(prev, id, updated));
-      notifyNotificationsChanged();
-    }).catch((error) => {
-      void refreshSchedule();
-      window.alert(error instanceof Error ? error.message : 'Unable to update schedule slot');
-    });
-  }, [refreshSchedule]);
-
-  const deleteScheduleSlot = useCallback((id: string) => {
-    setSchedule((prev) => prev.filter((slot) => slot.id !== id));
-    void api.schedule.remove(id).then(() => {
-      notifyNotificationsChanged();
-    }).catch((error) => {
-      void refreshSchedule();
-      window.alert(error instanceof Error ? error.message : 'Unable to delete schedule slot');
-    });
-  }, [refreshSchedule]);
-
-  const addDepartment = useCallback(async (dept: DepartmentPayload) => {
-    const nextDepartments = await api.departments.create(dept);
-    setDepartments(nextDepartments);
-  }, []);
-
-  const updateDepartment = useCallback(async (id: string, updates: Partial<DepartmentPayload>) => {
-    const nextDepartments = await api.departments.update(id, updates);
-    setDepartments(nextDepartments);
-  }, []);
-
-  const deleteDepartment = useCallback(async (id: string) => {
-    await api.departments.remove(id);
-    setDepartments((prev) => prev.filter((department) => department.id !== id));
-  }, []);
-
-  const addSubjectToDept = useCallback((deptId: string, semester: number, subject: Omit<DepartmentSubject, 'id'>) => {
-    void api.departments.addSubject(deptId, semester, subject).then((nextDepartments) => {
-      setDepartments(nextDepartments);
-    });
-  }, []);
-
-  const removeSubjectFromDept = useCallback((deptId: string, _semester: number, subjectId: string) => {
-    setDepartments((prev) =>
-      prev.map((department) => {
-        if (department.id !== deptId) return department;
-
-        return {
-          ...department,
-          semesters: department.semesters
-            .map((semester) => ({
-              ...semester,
-              subjects: semester.subjects.filter((subject) => subject.id !== subjectId),
-            }))
-            .filter((semester) => semester.subjects.length > 0),
+  const startAttendanceSession = useCallback(
+    async (payload: AttendanceStartPayload): Promise<AttendanceSession> => {
+      if (isDemoSession) {
+        const qr = `UMS-${payload.courseCode ?? 'CLS'}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+        const session: AttendanceSession = {
+          id: `ATT-${generateId()}`,
+          courseName: payload.courseName ?? 'Scheduled Class',
+          courseCode: payload.courseCode ?? 'COURSE',
+          faculty: payload.faculty ?? currentUser?.name ?? 'Faculty',
+          facultyId: payload.facultyId ?? currentUser?.id,
+          department: payload.department ?? currentUser?.department ?? 'Computer Science',
+          semester: payload.semester ?? 4,
+          course: payload.course ?? 'B.Tech CSE',
+          mode: payload.mode ?? 'hybrid',
+          date: getToday(),
+          startTime: new Date().toTimeString().slice(0, 5),
+          duration: 50,
+          currentQR: qr,
+          qrExpiresAt: new Date(Date.now() + 10_000).toISOString(),
+          qrHistory: [qr],
+          attendees: [],
+          isActive: true,
+          scheduleId: payload.scheduleId,
+          room: payload.room ?? 'LH-A101',
         };
-      }),
-    );
+        setAttendanceSession(session);
+        setDemoAttendanceSessions((prev) => [session, ...prev]);
+        logActivity(`Started attendance session for ${session.courseCode}`, 'Attendance', 'info');
+        return session;
+      }
 
-    void api.departments.removeSubject(deptId, subjectId);
-  }, []);
+      const session = await api.attendance.start(payload);
+      setAttendanceSession(session);
+      return session;
+    },
+    [currentUser, isDemoSession, logActivity],
+  );
+
+  const stopAttendanceSession = useCallback(
+    async (id?: string): Promise<AttendanceSession | null> => {
+      const sessionId = id ?? attendanceSession?.id;
+      if (!sessionId) return null;
+
+      if (isDemoSession) {
+        const closed: AttendanceSession | null = attendanceSession
+          ? { ...attendanceSession, isActive: false, endedAt: new Date().toISOString() }
+          : null;
+        setAttendanceSession(null);
+        if (closed) {
+          setDemoAttendanceSessions((prev) => replaceById(prev, closed.id, closed));
+        }
+        logActivity('Ended active attendance session', 'Attendance', 'success');
+        return closed;
+      }
+
+      const session = await api.attendance.stop(sessionId);
+      setAttendanceSession(session.isActive ? session : null);
+      return session;
+    },
+    [attendanceSession, isDemoSession, logActivity],
+  );
+
+  const refreshAttendanceSession = useCallback(
+    async (id: string): Promise<AttendanceSession> => {
+      if (isDemoSession && attendanceSession) {
+        const qr = `UMS-${attendanceSession.courseCode}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+        const next: AttendanceSession = {
+          ...attendanceSession,
+          currentQR: qr,
+          qrExpiresAt: new Date(Date.now() + 10_000).toISOString(),
+          qrHistory: [...attendanceSession.qrHistory, qr],
+        };
+        setAttendanceSession(next);
+        return next;
+      }
+      const session = await api.attendance.refresh(id);
+      setAttendanceSession(session);
+      return session;
+    },
+    [attendanceSession, isDemoSession],
+  );
+
+  const markAttendance = useCallback(
+    async (
+      sessionId: string,
+      qrCode: string,
+    ): Promise<{ success: boolean; attendee?: AttendanceSession['attendees'][number]; session?: AttendanceSession; message?: string }> => {
+      if (isDemoSession && attendanceSession) {
+        const attendee: AttendanceSession['attendees'][number] = {
+          id: `att-${generateId()}`,
+          sessionId,
+          studentId: currentUser?.id ?? 'STU001',
+          studentName: currentUser?.name ?? 'Student',
+          timestamp: new Date().toTimeString().slice(0, 5),
+          qrCode,
+          verified: true,
+          status: 'present',
+          mode: 'qr',
+          department: attendanceSession.department,
+          semester: attendanceSession.semester,
+          course: attendanceSession.course,
+          subjectName: attendanceSession.courseName,
+          courseCode: attendanceSession.courseCode,
+          markedAt: new Date().toISOString(),
+        };
+        const updated = { ...attendanceSession, attendees: [...attendanceSession.attendees, attendee] };
+        setAttendanceSession(updated);
+        setDemoAttendanceSessions((prev) => replaceById(prev, updated.id, updated));
+        return { success: true, attendee, session: updated, message: 'Attendance marked!' };
+      }
+
+      const result = await api.attendance.mark(sessionId, { qrCode });
+      if (result.session) {
+        setAttendanceSession(result.session);
+      } else if (result.attendee) {
+        setAttendanceSession((prev) => {
+          if (!prev || prev.id !== sessionId) return prev;
+          const attendees = prev.attendees.some((attendee) => attendee.id === result.attendee?.id)
+            ? prev.attendees.map((attendee) => (attendee.id === result.attendee?.id ? result.attendee! : attendee))
+            : [...prev.attendees, result.attendee!];
+          return { ...prev, attendees };
+        });
+      }
+      return result;
+    },
+    [attendanceSession, currentUser, isDemoSession],
+  );
+
+  const applyManualAttendance = useCallback(
+    async (
+      sessionId: string,
+      records: Array<{ studentId: string; studentName?: string; present: boolean }>,
+    ): Promise<AttendanceSession> => {
+      if (isDemoSession && attendanceSession) {
+        const nowTime = new Date().toTimeString().slice(0, 5);
+        const nowIso = new Date().toISOString();
+        const nextAttendees = [...attendanceSession.attendees];
+        records.forEach((rec) => {
+          const idx = nextAttendees.findIndex((a) => a.studentId === rec.studentId);
+          const entry: AttendanceSession['attendees'][number] = {
+            id: idx >= 0 ? nextAttendees[idx].id : `att-${generateId()}`,
+            sessionId,
+            studentId: rec.studentId,
+            studentName: rec.studentName ?? rec.studentId,
+            timestamp: nowTime,
+            verified: true,
+            status: rec.present ? 'present' : 'absent',
+            mode: 'manual',
+            department: attendanceSession.department,
+            semester: attendanceSession.semester,
+            course: attendanceSession.course,
+            subjectName: attendanceSession.courseName,
+            courseCode: attendanceSession.courseCode,
+            markedAt: nowIso,
+          };
+          if (idx >= 0) nextAttendees[idx] = entry;
+          else nextAttendees.push(entry);
+        });
+        const updated: AttendanceSession = { ...attendanceSession, attendees: nextAttendees };
+        setAttendanceSession(updated);
+        setDemoAttendanceSessions((prev) => replaceById(prev, updated.id, updated));
+        logActivity(`Saved manual attendance (${records.filter((r) => r.present).length}/${records.length} present)`, 'Attendance', 'success');
+        return updated;
+      }
+
+      const session = await api.attendance.manual(sessionId, { records });
+      setAttendanceSession((prev) => (prev?.id === session.id ? session : prev));
+      return session;
+    },
+    [attendanceSession, isDemoSession, logActivity],
+  );
+
+  const addScheduleSlot = useCallback(
+    (slot: Omit<ScheduleSlot, 'id'>) => {
+      const tempId = `sch-${generateId()}`;
+      const optimistic: ScheduleSlot = { ...slot, id: tempId };
+      setSchedule((prev) => [...prev, optimistic]);
+      logActivity(`Added timetable slot for ${slot.courseCode}`, 'Schedule', 'info');
+
+      if (isDemoSession) {
+        toast.success('Class slot added.');
+        return;
+      }
+      void api.schedule
+        .create(slot)
+        .then((created) => {
+          setSchedule((prev) => replaceById(prev, tempId, created));
+          notifyNotificationsChanged();
+          toast.success('Class slot added.');
+        })
+        .catch((error) => {
+          setSchedule((prev) => prev.filter((item) => item.id !== tempId));
+          toast.error(error instanceof Error ? error.message : 'Unable to add schedule slot');
+        });
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const updateScheduleSlot = useCallback(
+    (id: string, updates: Partial<ScheduleSlot>) => {
+      setSchedule((prev) => prev.map((slot) => (slot.id === id ? { ...slot, ...updates } : slot)));
+      if (isDemoSession) {
+        toast.success('Schedule updated.');
+        return;
+      }
+      void api.schedule
+        .update(id, updates)
+        .then((updated) => {
+          setSchedule((prev) => replaceById(prev, id, updated));
+          notifyNotificationsChanged();
+          toast.success('Schedule updated.');
+        })
+        .catch((error) => {
+          void refreshSchedule().catch(recoverMutation);
+          toast.error(error instanceof Error ? error.message : 'Unable to update schedule slot');
+        });
+    },
+    [isDemoSession, refreshSchedule, recoverMutation],
+  );
+
+  const deleteScheduleSlot = useCallback(
+    (id: string) => {
+      setSchedule((prev) => prev.filter((slot) => slot.id !== id));
+      if (isDemoSession) {
+        toast.success('Class slot removed.');
+        return;
+      }
+      void api.schedule
+        .remove(id)
+        .then(() => {
+          notifyNotificationsChanged();
+          toast.success('Class slot removed.');
+        })
+        .catch((error) => {
+          void refreshSchedule().catch(recoverMutation);
+          toast.error(error instanceof Error ? error.message : 'Unable to delete schedule slot');
+        });
+    },
+    [isDemoSession, refreshSchedule, recoverMutation],
+  );
+
+  const addDepartment = useCallback(
+    async (dept: DepartmentPayload) => {
+      if (isDemoSession) {
+        const created: Department = {
+          id: `DEPT-${generateId()}`,
+          name: dept.name,
+          code: dept.code,
+          course: dept.course,
+          totalSemesters: dept.totalSemesters,
+          hod: dept.hod,
+          semesters: (dept.semesters ?? []).map((sem) => ({
+            semester: sem.semester,
+            subjects: sem.subjects.map((sub) => ({ ...sub, id: sub.id ?? `sub-${generateId()}` })),
+          })),
+        };
+        setDepartments((prev) => [...prev, created]);
+        logActivity(`Created department ${dept.name}`, 'Departments', 'success');
+        return;
+      }
+      const nextDepartments = await api.departments.create(dept);
+      setDepartments(nextDepartments);
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const updateDepartment = useCallback(
+    async (id: string, updates: Partial<DepartmentPayload>) => {
+      if (isDemoSession) {
+        setDepartments((prev) =>
+          prev.map((d) =>
+            d.id === id
+              ? {
+                  ...d,
+                  ...updates,
+                  semesters: updates.semesters
+                    ? updates.semesters.map((s) => ({
+                        semester: s.semester,
+                        subjects: s.subjects.map((sub) => ({ ...sub, id: sub.id ?? `sub-${generateId()}` })),
+                      }))
+                    : d.semesters,
+                }
+              : d,
+          ),
+        );
+        return;
+      }
+      const nextDepartments = await api.departments.update(id, updates);
+      setDepartments(nextDepartments);
+    },
+    [isDemoSession],
+  );
+
+  const deleteDepartment = useCallback(
+    async (id: string) => {
+      if (!isDemoSession) {
+        await api.departments.remove(id);
+      }
+      setDepartments((prev) => prev.filter((department) => department.id !== id));
+      logActivity('Deleted department record', 'Departments', 'warning');
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const addSubjectToDept = useCallback(
+    (deptId: string, semester: number, subject: Omit<DepartmentSubject, 'id'>) => {
+      if (isDemoSession) {
+        const nextSub: DepartmentSubject = { ...subject, id: `sub-${generateId()}` };
+        setDepartments((prev) =>
+          prev.map((d) => {
+            if (d.id !== deptId) return d;
+            const hasSem = d.semesters.some((s) => s.semester === semester);
+            const semesters = hasSem
+              ? d.semesters.map((s) => (s.semester === semester ? { ...s, subjects: [...s.subjects, nextSub] } : s))
+              : [...d.semesters, { semester, subjects: [nextSub] }];
+            return { ...d, semesters };
+          }),
+        );
+        return;
+      }
+      void api.departments.addSubject(deptId, semester, subject).then((nextDepartments) => {
+        setDepartments(nextDepartments);
+      }).catch(recoverMutation);
+    },
+    [recoverMutation, isDemoSession],
+  );
+
+  const removeSubjectFromDept = useCallback(
+    (deptId: string, _semester: number, subjectId: string) => {
+      setDepartments((prev) =>
+        prev.map((department) => {
+          if (department.id !== deptId) return department;
+          return {
+            ...department,
+            semesters: department.semesters
+              .map((semester) => ({
+                ...semester,
+                subjects: semester.subjects.filter((subject) => subject.id !== subjectId),
+              }))
+              .filter((semester) => semester.subjects.length > 0),
+          };
+        }),
+      );
+      if (!isDemoSession) {
+        void api.departments.removeSubject(deptId, subjectId).catch(recoverMutation);
+      }
+    },
+    [recoverMutation, isDemoSession],
+  );
+
+  // ── Academic Operations Actions ─────────────────────────────────────────
+  const createAssignment = useCallback(
+    (payload: Omit<Assignment, 'id' | 'submissions' | 'status'>) => {
+      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+      const created: Assignment = {
+        ...payload,
+        id: `ASG-${generateId()}`,
+        status: 'active',
+        submissions: [
+          { studentId: 'STU001', studentName: 'Rahul Sharma', enrollmentNo: 'CS2024001', status: 'pending' },
+          { studentId: 'STU002', studentName: 'Priya Patel', enrollmentNo: 'CS2024002', status: 'pending' },
+          { studentId: 'STU005', studentName: 'Ankit Singh', enrollmentNo: 'CS2024003', status: 'pending' },
+        ],
+      };
+      setOpsStore((prev) => ({ ...prev, assignments: [created, ...prev.assignments] }));
+      logActivity(`Published assignment "${payload.title}" (${payload.courseCode})`, 'Assignments', 'info');
+      toast.success('Assignment published to enrolled students.');
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const submitAssignment = useCallback(
+    (assignmentId: string, note: string) => {
+      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+      const studentId = currentUser?.id ?? 'STU001';
+      const studentName = currentUser?.name ?? 'Rahul Sharma';
+      const enrollmentNo = currentUser?.enrollmentNo ?? 'CS2024001';
+      const now = new Date().toISOString().slice(0, 16).replace('T', ' ');
+
+      setOpsStore((prev) => ({
+        ...prev,
+        assignments: prev.assignments.map((asg) => {
+          if (asg.id !== assignmentId) return asg;
+          const exists = asg.submissions.some((s) => s.studentId === studentId);
+          const nextSubs = exists
+            ? asg.submissions.map((s) =>
+                s.studentId === studentId
+                  ? { ...s, status: 'submitted' as const, submittedAt: now, submissionNote: note }
+                  : s,
+              )
+            : [
+                ...asg.submissions,
+                {
+                  studentId,
+                  studentName,
+                  enrollmentNo,
+                  status: 'submitted' as const,
+                  submittedAt: now,
+                  submissionNote: note,
+                },
+              ];
+          return { ...asg, submissions: nextSubs };
+        }),
+      }));
+      logActivity(`Submitted coursework for ${assignmentId}`, 'Assignments', 'success');
+      toast.success('Assignment submitted successfully.');
+    },
+    [isDemoSession, currentUser, logActivity],
+  );
+
+  const gradeAssignment = useCallback(
+    (assignmentId: string, studentId: string, marks: number, feedback: string) => {
+      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+      setOpsStore((prev) => ({
+        ...prev,
+        assignments: prev.assignments.map((asg) => {
+          if (asg.id !== assignmentId) return asg;
+          return {
+            ...asg,
+            submissions: asg.submissions.map((s) =>
+              s.studentId === studentId
+                ? { ...s, status: 'graded' as const, marksObtained: marks, feedback }
+                : s,
+            ),
+          };
+        }),
+      }));
+      logActivity(`Graded submission for ${studentId}`, 'Assignments', 'success');
+      toast.success('Grade & feedback saved.');
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const addExamSchedule = useCallback(
+    (payload: Omit<ExamScheduleItem, 'id'>) => {
+      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+      const created: ExamScheduleItem = { ...payload, id: `EXM-${generateId()}` };
+      setOpsStore((prev) => ({ ...prev, exams: [created, ...prev.exams] }));
+      logActivity(`Scheduled ${payload.examType} for ${payload.courseCode}`, 'Examinations', 'info');
+      toast.success('Examination schedule added.');
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const updateExamStatus = useCallback(
+    (id: string, status: ExamScheduleItem['status']) => {
+      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+      setOpsStore((prev) => ({
+        ...prev,
+        exams: prev.exams.map((ex) => (ex.id === id ? { ...ex, status } : ex)),
+      }));
+      logActivity(`Updated exam ${id} status to ${status}`, 'Examinations', 'info');
+      toast.success('Examination status updated.');
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const upsertStudentMark = useCallback(
+    (
+      recordId: string,
+      updates: { internalMarks: number; externalMarks: number; status?: 'published' | 'draft' },
+    ) => {
+      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+      const totalMarks = Math.min(100, Math.max(0, updates.internalMarks + updates.externalMarks));
+      const { grade, gradePoints } = computeLetterGrade(totalMarks);
+
+      setOpsStore((prev) => ({
+        ...prev,
+        marks: prev.marks.map((m) =>
+          m.id === recordId
+            ? {
+                ...m,
+                internalMarks: updates.internalMarks,
+                externalMarks: updates.externalMarks,
+                totalMarks,
+                grade,
+                gradePoints,
+                status: updates.status ?? m.status,
+              }
+            : m,
+        ),
+      }));
+      logActivity(`Updated marks record ${recordId} (${totalMarks}/100, Grade ${grade})`, 'Marks Entry', 'success');
+      toast.success('Student marks updated.');
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const publishDepartmentMarks = useCallback(
+    (courseCode: string) => {
+      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+      setOpsStore((prev) => ({
+        ...prev,
+        marks: prev.marks.map((m) => (m.courseCode === courseCode ? { ...m, status: 'published' } : m)),
+      }));
+      logActivity(`Published examination results for ${courseCode}`, 'Examinations', 'success');
+      toast.success(`Results published for ${courseCode}.`);
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const recordFeePayment = useCallback(
+    (feeId: string) => {
+      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+      const today = getToday();
+      const receipt = `RCP-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`;
+      setOpsStore((prev) => ({
+        ...prev,
+        fees: prev.fees.map((f) =>
+          f.id === feeId
+            ? {
+                ...f,
+                paidAmount: f.totalAmount,
+                status: 'paid',
+                paidDate: today,
+                receiptNo: f.receiptNo ?? receipt,
+              }
+            : f,
+        ),
+      }));
+      logActivity(`Recorded fee settlement for invoice ${feeId}`, 'Fee Collection', 'success');
+      toast.success('Payment recorded and receipt generated.');
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const issueFeeRecord = useCallback(
+    (payload: Omit<FeeRecord, 'id' | 'paidAmount' | 'status' | 'receiptNo' | 'paidDate'>) => {
+      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+      const created: FeeRecord = {
+        ...payload,
+        id: `FEE-${generateId().toUpperCase()}`,
+        paidAmount: 0,
+        status: 'pending',
+      };
+      setOpsStore((prev) => ({ ...prev, fees: [created, ...prev.fees] }));
+      logActivity(`Issued fee invoice for ${payload.studentName}`, 'Fee Collection', 'info');
+      toast.success('Fee invoice issued.');
+    },
+    [isDemoSession, logActivity],
+  );
+
+  const updateAdmissionStatus = useCallback(
+    (id: string, status: AdmissionApplication['status'], notes?: string) => {
+      if (!isDemoSession) { toast.error('This service is not connected yet. Please contact your campus office.'); return; }
+      setOpsStore((prev) => ({
+        ...prev,
+        admissions: prev.admissions.map((app) =>
+          app.id === id ? { ...app, status, notes: notes ?? app.notes } : app,
+        ),
+      }));
+      logActivity(`Marked admission ${id} as ${status}`, 'Admissions', status === 'approved' ? 'success' : 'warning');
+      toast.success(`Application status updated to ${status}.`);
+    },
+    [isDemoSession, logActivity],
+  );
 
   return (
     <AppContext.Provider
@@ -587,12 +1298,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setCurrentPage,
         goBack,
         canGoBack: history.length > 0,
+        navTrail,
+        setNavTrail,
         selectedDepartmentId,
         setSelectedDepartmentId,
         selectedCourseKey,
         setSelectedCourseKey,
         sidebarOpen,
         setSidebarOpen,
+        sidebarCollapsed,
+        setSidebarCollapsed,
+        dataLoading,
+        dataError,
         notices,
         addNotice,
         deleteNotice,
@@ -600,6 +1317,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         feedbacks,
         addFeedback,
         userSkills,
+        internships,
         addSkill,
         removeSkill,
         rooms,
@@ -607,11 +1325,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         updateRoom,
         bookings,
         addBooking,
+        approveBooking,
         cancelBooking,
         grievances,
         addGrievance,
         updateGrievance,
         attendanceSession,
+        demoAttendanceSessions,
         startAttendanceSession,
         stopAttendanceSession,
         refreshAttendanceSession,
@@ -627,6 +1347,23 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         deleteDepartment,
         addSubjectToDept,
         removeSubjectFromDept,
+        assignments: opsStore.assignments,
+        createAssignment,
+        submitAssignment,
+        gradeAssignment,
+        exams: opsStore.exams,
+        addExamSchedule,
+        updateExamStatus,
+        marks: opsStore.marks,
+        upsertStudentMark,
+        publishDepartmentMarks,
+        fees: opsStore.fees,
+        recordFeePayment,
+        issueFeeRecord,
+        admissions: opsStore.admissions,
+        updateAdmissionStatus,
+        activities: opsStore.activities,
+        logActivity,
         refreshAppData,
       }}
     >
@@ -639,4 +1376,17 @@ export const useApp = (): AppState => {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used within AppProvider');
   return ctx;
+};
+
+/** Synchronizes navbar breadcrumb steps with the active page/view state. */
+export const useBreadcrumbs = (
+  steps: NavTrailStep[],
+  deps: React.DependencyList,
+): void => {
+  const { setNavTrail } = useApp();
+
+  useEffect(() => {
+    setNavTrail(steps);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
 };

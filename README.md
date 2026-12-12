@@ -121,4 +121,15 @@ The login page shows role demo buttons when `VITE_SHOW_DEMO_LOGINS=true` is set 
 - `npm run start` — run backend API from `backend/dist`
 - `npm run start:server` — run backend and serve `frontend/dist`
 - `npm run deploy:migrate` — run Prisma migrations against production DB
-- `npm run seed:backend` — reset and reseed local SQLite data
+- `npm --prefix backend test` - access-control and API error regression tests
+- `npm run seed:backend` — reset and reseed the configured database (destructive; development only)
+
+## Production setup and feature status
+
+The campus UI uses a shared Forest & Ivory palette, responsive navigation, and page-level lazy loading. See [project review](docs/PROJECT_REVIEW.md) for implemented fixes and remaining work.
+
+- Demo workspaces are available in development. Production previews require `VITE_SHOW_DEMO_LOGINS=true` at build time and are explicitly labeled as sample data. Failed real logins never enter a demo session.
+- Assignments, grades, fees, and admissions currently have **demo-only storage**. Their real-account routes display an unavailable state and are omitted from navigation until backend services are implemented. Demo payments do not process money.
+- Production CORS accepts the same origin and exact origins listed in `CORS_ORIGIN`. A wildcard only permits arbitrary origins during development. For a separate frontend host, set its exact HTTPS origin, and use `REFRESH_COOKIE_SAME_SITE=none` only if the deployment needs cross-site cookies. The single-host default is `lax`.
+- Deployments no longer seed or reset the administrator automatically. To create the first administrator, supply `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` of at least 12 characters in the backend environment, then run `npm --prefix backend run seed:admin` once. Existing users and passwords are left unchanged. Sign in using the full email address. Never commit these credentials.
+- No database migration or live account modification is required by the UI update.

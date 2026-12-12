@@ -1,4 +1,6 @@
+import { ConfirmDialog } from '../components/ui';
 import React, { useState, useRef } from 'react';
+import { useBreadcrumbs, type NavTrailStep } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import type { RegisteredPerson, User, UserRole } from '../types';
 import Papa from 'papaparse';
@@ -7,7 +9,7 @@ import {
   Upload, FileSpreadsheet, Users, Trash2, Download,
   CheckCircle, AlertCircle, Search, UserPlus, X,
   GraduationCap, User as UserIcon, ClipboardList,
-  ShieldCheck, AlertTriangle, MoreVertical, Mail, Hash,
+  ShieldCheck, MoreVertical, Mail, Hash,
   BookOpen, Phone, Calendar,
 } from 'lucide-react';
 
@@ -30,13 +32,13 @@ type FilterType = 'all' | 'verified' | 'student' | 'teacher';
 const PersonCard: React.FC<{ p: RegisteredPerson; onDelete: (p: RegisteredPerson) => void }> = ({ p, onDelete }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const initials = p.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-  const gradient = p.role === 'student'
-    ? 'linear-gradient(135deg, #6C5DD3, #9BC6FA)'
-    : 'linear-gradient(135deg, #3CCB7F, #6C5DD3)';
+  const avatarBg = p.role === 'student'
+    ? 'var(--color-primary-btn)'
+    : 'var(--color-sidebar-active)';
 
   return (
     <div className="um-card">
-      <div className="um-card__avatar" style={{ background: gradient }}>{initials}</div>
+      <div className="um-card__avatar" style={{ background: avatarBg }}>{initials}</div>
       <div className="um-card__info">
         <div className="um-card__name-row">
           <strong>{p.name}</strong>
@@ -85,7 +87,7 @@ const RegisteredUserCard: React.FC<{ u: User }> = ({ u }) => {
   const initials = u.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
   return (
     <div className="um-card">
-      <div className="um-card__avatar" style={{ background: 'linear-gradient(135deg, #3CCB7F, #34d399)' }}>{initials}</div>
+      <div className="um-card__avatar" style={{ background: 'var(--color-sidebar-active)' }}>{initials}</div>
       <div className="um-card__info">
         <div className="um-card__name-row">
           <strong>{u.name}</strong>
@@ -117,6 +119,37 @@ const AdminUploadPage: React.FC = () => {
   const [filterType, setFilterType] = useState<FilterType>('all');
   const [showAddManual, setShowAddManual] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<RegisteredPerson | null>(null);
+
+  useBreadcrumbs(
+    (() => {
+      const steps: NavTrailStep[] = [
+        {
+          label: 'Users',
+          onClick: () => {
+            setTab('database');
+            setShowPreview(false);
+            setShowAddManual(false);
+            setFilterType('all');
+            setSearchTerm('');
+          },
+        },
+        {
+          label: tab === 'database' ? 'User Database' : 'Registered Users',
+          onClick: showPreview || showAddManual ? () => {
+            setShowPreview(false);
+            setShowAddManual(false);
+          } : undefined,
+        },
+      ];
+      if (showPreview) {
+        steps.push({ label: 'Import Preview' });
+      } else if (showAddManual) {
+        steps.push({ label: 'Add Person' });
+      }
+      return steps;
+    })(),
+    [tab, showPreview, showAddManual],
+  );
   const [manualForm, setManualForm] = useState({
     name: '', email: '', role: 'student' as UserRole,
     department: '', identifier: '', semester: '', course: '',
@@ -344,19 +377,10 @@ const AdminUploadPage: React.FC = () => {
       )}
 
       {/* ── Delete Confirmation ── */}
-      {deleteTarget && (
-        <div className="modal-overlay" onClick={() => setDeleteTarget(null)}>
-          <div className="modal modal--sm" onClick={e => e.stopPropagation()}>
-            <div className="modal__header modal__header--danger"><h3><AlertTriangle size={18} /> Delete User</h3><button className="modal__close" onClick={() => setDeleteTarget(null)}><X size={18} /></button></div>
-            <div className="modal__body">
-              <p>Are you sure you want to remove this user?</p>
-              <div className="delete-preview"><strong>{deleteTarget.name}</strong><span>{deleteTarget.email}</span><span className={`role-badge role-badge--${deleteTarget.role}`}>{deleteTarget.role}</span></div>
-              <p className="delete-warning">{deleteTarget.isVerified ? '⚠️ This user has already signed up. Removing will only delete the registration record.' : 'This user has not signed up. They will no longer be able to create an account.'}</p>
-            </div>
-            <div className="modal__actions"><button className="btn btn--outline" onClick={() => setDeleteTarget(null)}>Cancel</button><button className="btn btn--danger" onClick={handleDelete}><Trash2 size={14} /> Delete</button></div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} onConfirm={handleDelete}
+        title="Delete registration?"
+        description={deleteTarget?.isVerified ? 'This will remove the registration record. The existing account is not deleted here.' : 'This registration will be removed. The user will no longer be able to create an account using it.'}
+        itemName={deleteTarget?.name} itemDetail={deleteTarget?.email} confirmLabel="Delete registration" tone="danger" />
     </div>
   );
 };

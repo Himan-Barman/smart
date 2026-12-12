@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     buildCommand: npm run install:all && npm run build
-    startCommand: npm --prefix backend run prisma:migrate:deploy && npm --prefix backend run seed:admin && npm run start:server
+    startCommand: npm --prefix backend run prisma:migrate:deploy && npm run start:server
     envVars:
       - key: NODE_ENV
         value: production
@@ -25,7 +25,7 @@ services:
       - key: REFRESH_TOKEN_COOKIE_NAME
         value: smart-campus-refresh
       - key: REFRESH_COOKIE_SAME_SITE
-        value: none
+        value: lax
       - key: CORS_ORIGIN
         value: "*"
       - key: SERVE_FRONTEND

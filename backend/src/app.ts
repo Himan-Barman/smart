@@ -1,3 +1,4 @@
+import { isOriginAllowed } from './lib/cors-policy.js';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import express from 'express';
@@ -35,16 +36,11 @@ if (env.TRUST_PROXY) {
 
 app.use(helmet());
 app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || corsOrigins.includes('*') || corsOrigins.includes(origin)) {
-        callback(null, true);
-        return;
-      }
-
-      callback(new Error(`CORS blocked for origin: ${origin}`));
-    },
-    credentials: true,
+  cors<express.Request>((req, callback) => {
+    const origin = req.get('origin');
+    const allowed = isOriginAllowed(origin, `${req.protocol}://${req.get('host')}`, corsOrigins, env.NODE_ENV === 'production');
+    if (!allowed) { callback(new HttpError(403, 'Origin is not allowed')); return; }
+    callback(null, { origin: true, credentials: true });
   }),
 );
 app.use(

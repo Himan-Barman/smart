@@ -69,7 +69,7 @@ const mkCourse = (name: string, abbr: string, dur: string, sem: number, icon: st
 export const courseCategories: CourseCategory[] = [
   {
     id: 'ug', title: 'Undergraduate (UG) Courses', emoji: 'ug',
-    tagline: 'Foundation of knowledge — the first step of the journey', color: '#3b6cf5',
+    tagline: 'Foundation of knowledge — the first step of the journey', color: '#354C59',
     courses: [
       mkCourse('Bachelor of Architecture', 'B.Arch', '5 Years', 10, 'arch', 'A professional degree program focused on architectural design, urban planning, and sustainable construction.', '10+2 with Mathematics, minimum 50% marks, valid NATA score', ['5-year professional program', 'NATA accredited', 'Studio-based learning', 'Industry internships'], ['Architect', 'Urban Planner', 'Interior Designer', 'Landscape Architect', 'Construction Manager'], 250, '₹1,80,000/year', 'COA Approved', 'AR'),
       mkCourse('Bachelor of Business Administration', 'BBA', '3 Years', 6, 'biz', 'Comprehensive undergraduate program in business management, entrepreneurship, and organizational leadership.', '10+2 from recognized board with minimum 50% marks', ['Industry-integrated curriculum', 'Live projects', 'Management internships', 'Entrepreneurship incubator'], ['Business Manager', 'Marketing Executive', 'HR Manager', 'Entrepreneur', 'Business Analyst'], 132, '₹1,20,000/year', 'UGC Approved', 'BU'),
@@ -87,7 +87,7 @@ export const courseCategories: CourseCategory[] = [
   },
   {
     id: 'pg', title: 'Postgraduate (PG) Courses', emoji: 'pg',
-    tagline: 'Where specialization sharpens the mind into a tool of mastery', color: '#6c52e8',
+    tagline: 'Where specialization sharpens the mind into a tool of mastery', color: '#526F60',
     courses: [
       mkCourse('Master of Business Administration', 'MBA', '2 Years', 4, 'mba', 'Advanced management program with specializations in Finance, Marketing, HR, and Operations.', 'Graduation with 50% marks, valid CAT/MAT/XAT score', ['Case-study pedagogy', 'Corporate immersion', 'Dual specialization', 'Global exposure'], ['CEO', 'CFO', 'Management Consultant', 'Investment Banker', 'Product Manager'], 120, '₹2,50,000/year', 'AICTE Approved', 'BU'),
       mkCourse('Master of Computer Application', 'MCA', '2 Years', 4, 'cs', 'Postgraduate program in advanced computing, software engineering, and emerging technologies.', 'BCA/B.Sc CS or Graduation with Mathematics, minimum 55% marks', ['Advanced programming', 'Cloud architecture', 'AI/ML focus', 'Industry projects'], ['Senior Developer', 'Solution Architect', 'DevOps Engineer', 'Tech Manager', 'AI Researcher'], 100, '₹1,40,000/year', 'AICTE Approved', 'CS'),
@@ -97,7 +97,7 @@ export const courseCategories: CourseCategory[] = [
   },
   {
     id: 'diploma', title: 'Diploma Courses', emoji: 'diploma',
-    tagline: 'Skill-oriented, practical pathways to professional life', color: '#1a9d5c',
+    tagline: 'Skill-oriented, practical pathways to professional life', color: '#2F684A',
     courses: [
       mkCourse('Diploma in Engineering', 'Diploma', '3 Years', 6, 'diploma', 'Polytechnic program building hands-on engineering skills in mechanical, electrical, and civil trades.', '10th pass with minimum 35% marks', ['Practical-focused', 'Workshop training', 'Lateral entry to B.Tech', 'Industry apprenticeships'], ['Junior Engineer', 'Technician', 'Site Supervisor', 'Maintenance Engineer', 'Workshop Manager'], 120, '₹60,000/year', 'AICTE Approved', 'EN'),
       mkCourse('Diploma in General Nursing and Midwifery', 'GNM', '3.5 Years', 6, '🩺', 'Nursing diploma with clinical training in hospitals, community health, and midwifery.', '10+2 with Science, minimum 40% marks, age 17-35', ['Hospital training', 'Midwifery specialization', 'Community posting', 'Government eligibility'], ['Staff Nurse', 'Midwife', 'Community Health Worker', 'ANM Supervisor', 'Nursing Assistant'], 100, '₹70,000/year', 'INC Approved', 'NU'),
@@ -106,7 +106,7 @@ export const courseCategories: CourseCategory[] = [
   },
   {
     id: 'integrated', title: 'Integrated Courses', emoji: 'integrated',
-    tagline: 'A seamless bridge — saving time, strengthening continuity', color: '#c49520',
+    tagline: 'A seamless bridge — saving time, strengthening continuity', color: '#765D2D',
     courses: [
       mkCourse('Bachelor of Arts + Bachelor of Laws', 'B.A.LL.B', '5 Years', 10, '⚖️', 'Integrated law program combining arts and legal studies for comprehensive legal education.', '10+2 with 45% marks, valid CLAT/entrance exam', ['Dual degree', 'Moot court', 'Legal research', '5-year integrated'], ['Advocate', 'Legal Advisor', 'Judge', 'Policy Maker', 'Diplomat'], 280, '₹1,20,000/year', 'BCI Approved', 'LW'),
       mkCourse('Bachelor of Business Administration + Bachelor of Laws', 'BBA.LL.B', '5 Years', 10, '⚖️', 'Integrated program merging business management with legal expertise for corporate law careers.', '10+2 with 45% marks, valid entrance exam', ['Business + Law dual degree', 'Corporate law focus', 'Industry internships', 'Placement assistance'], ['Corporate Lawyer', 'Legal Manager', 'Compliance Officer', 'Business Consultant', 'IP Attorney'], 280, '₹1,30,000/year', 'BCI Approved', 'LW'),
@@ -122,7 +122,7 @@ export const courseCategories: CourseCategory[] = [
   },
   {
     id: 'lateral', title: 'Lateral Entry Programs', emoji: 'lateral',
-    tagline: 'For those who join the river midway, yet reach the same ocean', color: '#1596c4',
+    tagline: 'For those who join the river midway, yet reach the same ocean', color: '#405C68',
     courses: [
       mkCourse('Bachelor of Technology (Lateral)', 'B.Tech Lateral', '3 Years', 6, '⚙️', 'Direct 2nd year entry for diploma holders into the B.Tech engineering program.', 'Diploma in Engineering with 60% marks', ['Skip 1st year', 'Diploma credit transfer', 'Same B.Tech degree', 'Full placement access'], ['Software Engineer', 'Hardware Engineer', 'Project Manager', 'System Analyst', 'Tech Lead'], 160, '₹1,80,000/year', 'AICTE Approved', 'CS'),
       mkCourse('B.Tech + MBA (Lateral)', 'B.Tech + MBA Lateral', '4 Years', 8, 'mba', 'Lateral entry into the integrated engineering and management program.', 'Diploma in Engineering with 60% marks', ['Dual degree in 4 years', 'Tech + business skills', 'Management capstone', 'Industry mentors'], ['Tech Manager', 'Product Owner', 'Business Analyst', 'Operations Head', 'Entrepreneur'], 240, '₹2,00,000/year', 'AICTE Approved', 'CS'),

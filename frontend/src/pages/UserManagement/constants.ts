@@ -14,14 +14,14 @@ export interface UserStats {
 }
 
 export const getInitials = (name: string) =>
-  name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
 export const getAvatarGradient = (role: string) =>
   role === 'student'
-    ? 'linear-gradient(135deg, #6C5DD3, #9BC6FA)'
+    ? 'var(--color-primary-btn)'
     : role === 'teacher'
-      ? 'linear-gradient(135deg, #3CCB7F, #6C5DD3)'
-      : 'linear-gradient(135deg, #6C5DD3, #3CCB7F)';
+      ? 'var(--color-sidebar-active)'
+      : 'var(--color-sidebar-bg)';
 
 export const formatDate = (d?: string) => {
   if (!d) return '—';

@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { useApp } from '../context/AppContext';
+import { useApp, useBreadcrumbs, type NavTrailStep } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import {
   BadgeCheck,
   Building2,
   Calendar,
+  CalendarCheck,
   CheckCircle,
   Circle,
   Clock,
+  DoorOpen,
   Edit3,
   FlaskConical,
   Lock,
@@ -16,20 +18,29 @@ import {
   Monitor,
   Plus,
   Projector,
-  Search,
   School,
-  SlidersHorizontal,
   Theater,
   Trash2,
   Users,
   Wifi,
   Wind,
-  X,
-  XCircle,
 } from 'lucide-react';
 import type { Booking, Room, RoomPayload } from '../types';
+import {
+  Button,
+  ConfirmDialog,
+  DatePicker,
+  EmptyState,
+  Input,
+  Modal,
+  SearchInput,
+  Select,
+  StatusBadge,
+  Textarea,
+} from '../components/ui';
 
 type ViewMode = 'rooms' | 'bookings';
+type BookingStatusFilter = 'all' | Booking['status'];
 type BookingTargetRole = NonNullable<Booking['targetRole']>;
 
 type RoomFormState = {
@@ -53,20 +64,26 @@ type BookingFormState = {
   targetCourse: string;
 };
 
-const roomTypeConfig: Record<Room['type'], { icon: React.ReactNode; label: string; color: string }> = {
-  classroom: { icon: <School size={14} />, label: 'Classroom', color: 'var(--accent-blue)' },
-  lab: { icon: <FlaskConical size={14} />, label: 'Laboratory', color: 'var(--accent-green)' },
-  seminar_hall: { icon: <Mic2 size={14} />, label: 'Seminar Hall', color: 'var(--accent-purple)' },
-  auditorium: { icon: <Theater size={14} />, label: 'Auditorium', color: 'var(--accent-orange)' },
+const roomTypeConfig: Record<Room['type'], { icon: React.ReactNode; label: string }> = {
+  classroom: { icon: <School size={13} />, label: 'Classroom' },
+  lab: { icon: <FlaskConical size={13} />, label: 'Laboratory' },
+  seminar_hall: { icon: <Mic2 size={13} />, label: 'Seminar Hall' },
+  auditorium: { icon: <Theater size={13} />, label: 'Auditorium' },
 };
 
 const amenityOptions = ['WiFi', 'Projector', 'AC', 'Smart Board', 'Audio System', 'Whiteboard', 'Computer Systems'];
 
 const amenityIcons: Record<string, React.ReactNode> = {
-  WiFi: <Wifi size={14} />,
-  Projector: <Projector size={14} />,
-  AC: <Wind size={14} />,
-  'Smart Board': <Monitor size={14} />,
+  WiFi: <Wifi size={13} />,
+  Projector: <Projector size={13} />,
+  AC: <Wind size={13} />,
+  'Smart Board': <Monitor size={13} />,
+};
+
+const fmtBookingDate = (iso: string): string => {
+  const parsed = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
 const emptyRoomForm: RoomFormState = {
@@ -106,6 +123,7 @@ const RoomBooking: React.FC = () => {
     bookings,
     departments,
     addBooking,
+    approveBooking,
     cancelBooking,
     addRoom,
     updateRoom,
@@ -119,11 +137,55 @@ const RoomBooking: React.FC = () => {
   const [viewMode, setViewMode] = useState<ViewMode>(role === 'student' ? 'bookings' : 'rooms');
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState<'all' | Room['type']>('all');
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<BookingStatusFilter>('all');
   const [floorFilter, setFloorFilter] = useState('all');
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
   const [showRoomForm, setShowRoomForm] = useState(false);
   const [showBookForm, setShowBookForm] = useState(false);
+
+  useBreadcrumbs(
+    (() => {
+      const defaultView: ViewMode = role === 'student' ? 'bookings' : 'rooms';
+      const steps: NavTrailStep[] = [
+        {
+          label: 'Rooms',
+          onClick: () => {
+            setViewMode(defaultView);
+            setSelectedRoom(null);
+            setShowBookForm(false);
+            setShowRoomForm(false);
+            setFilterType('all');
+            setBookingStatusFilter('all');
+            setFloorFilter('all');
+            setSearch('');
+          },
+        },
+        {
+          label: viewMode === 'rooms' ? 'Campus Rooms' : 'Bookings',
+          onClick:
+            selectedRoom || showBookForm || showRoomForm
+              ? () => {
+                  setSelectedRoom(null);
+                  setShowBookForm(false);
+                  setShowRoomForm(false);
+                }
+              : undefined,
+        },
+      ];
+      if (showRoomForm) {
+        steps.push({ label: editingRoom ? `Edit ${editingRoom.name}` : 'Add Room' });
+      } else if (selectedRoom && showBookForm) {
+        steps.push({ label: `Book ${selectedRoom.name}` });
+      } else if (selectedRoom) {
+        steps.push({ label: selectedRoom.name });
+      }
+      return steps;
+    })(),
+    [role, viewMode, selectedRoom, showBookForm, showRoomForm, editingRoom],
+  );
+
   const [savingRoom, setSavingRoom] = useState(false);
   const [savingBooking, setSavingBooking] = useState(false);
   const [roomError, setRoomError] = useState('');
@@ -144,11 +206,13 @@ const RoomBooking: React.FC = () => {
   );
 
   const selectedDepartment = useMemo(
-    () => departments.find((department) =>
-      department.name === bookingForm.targetDepartment ||
-      department.code === bookingForm.targetDepartment ||
-      department.course === bookingForm.targetDepartment,
-    ),
+    () =>
+      departments.find(
+        (department) =>
+          department.name === bookingForm.targetDepartment ||
+          department.code === bookingForm.targetDepartment ||
+          department.course === bookingForm.targetDepartment,
+      ),
     [bookingForm.targetDepartment, departments],
   );
 
@@ -157,24 +221,56 @@ const RoomBooking: React.FC = () => {
     return Array.from({ length: total }, (_, index) => index + 1);
   }, [selectedDepartment]);
 
-  const filteredRooms = rooms.filter((room) => {
+  const roomStats = useMemo(() => {
+    const availableCount = rooms.filter((room) => room.available).length;
+    const totalSeats = rooms.reduce((sum, room) => sum + room.capacity, 0);
+    const activeBookings = bookings.filter((booking) => booking.status !== 'cancelled').length;
+    const confirmedBookings = bookings.filter((booking) => booking.status === 'confirmed').length;
+    const pendingBookings = bookings.filter((booking) => booking.status === 'pending').length;
+    const cancelledBookings = bookings.filter((booking) => booking.status === 'cancelled').length;
+
+    return {
+      availableCount,
+      totalSeats,
+      activeBookings,
+      confirmedBookings,
+      pendingBookings,
+      cancelledBookings,
+    };
+  }, [rooms, bookings]);
+
+  const roomTypeCounts = useMemo(
+    () => ({
+      all: rooms.length,
+      classroom: rooms.filter((r) => r.type === 'classroom').length,
+      lab: rooms.filter((r) => r.type === 'lab').length,
+      seminar_hall: rooms.filter((r) => r.type === 'seminar_hall').length,
+      auditorium: rooms.filter((r) => r.type === 'auditorium').length,
+    }),
+    [rooms],
+  );
+
+  const filteredRooms = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const matchesSearch =
-      !query ||
-      room.name.toLowerCase().includes(query) ||
-      room.building.toLowerCase().includes(query) ||
-      room.amenities.join(' ').toLowerCase().includes(query);
-    const matchesType = filterType === 'all' || room.type === filterType;
-    const matchesFloor = floorFilter === 'all' || room.floor === Number(floorFilter);
-    return matchesSearch && matchesType && matchesFloor;
-  });
+    return rooms.filter((room) => {
+      const matchesSearch =
+        !query ||
+        room.name.toLowerCase().includes(query) ||
+        room.building.toLowerCase().includes(query) ||
+        room.amenities.join(' ').toLowerCase().includes(query);
+      const matchesType = filterType === 'all' || room.type === filterType;
+      const matchesFloor = floorFilter === 'all' || room.floor === Number(floorFilter);
+      return matchesSearch && matchesType && matchesFloor;
+    });
+  }, [rooms, search, filterType, floorFilter]);
 
   const filteredBookings = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return bookings;
-
-    return bookings.filter((booking) =>
-      [
+    return bookings.filter((booking) => {
+      const matchesStatus = bookingStatusFilter === 'all' || booking.status === bookingStatusFilter;
+      if (!matchesStatus) return false;
+      if (!query) return true;
+      return [
         booking.roomName,
         booking.bookedBy,
         booking.purpose,
@@ -186,9 +282,9 @@ const RoomBooking: React.FC = () => {
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
-        .includes(query),
-    );
-  }, [bookings, search]);
+        .includes(query);
+    });
+  }, [bookings, search, bookingStatusFilter]);
 
   const canCancel = (booking: Booking): boolean =>
     role === 'admin' || (role === 'teacher' && booking.bookedById === currentUser?.id);
@@ -297,320 +393,598 @@ const RoomBooking: React.FC = () => {
   };
 
   return (
-    <div className="page room-booking-page">
-      <div className="page__toolbar room-toolbar">
-        <div className="page__search">
-          <Search size={16} />
-          <input
-            type="text"
-            placeholder={viewMode === 'rooms' ? 'Search rooms, building, amenities...' : 'Search visible bookings...'}
+    <div className="page ops-page room-booking-page">
+      <section className="ops-hero">
+        <div className="ops-hero__top">
+          <div className="ops-hero__content">
+            <h1>{role === 'student' ? 'Room Schedule & Bookings' : 'Campus Rooms & Bookings'}</h1>
+            <p>
+              {role === 'student'
+                ? 'View confirmed classroom, laboratory, seminar hall, and examination schedules.'
+                : 'Inspect room availability, capacities, and amenities or manage departmental bookings.'}
+            </p>
+          </div>
+          <div className="ops-hero__actions">
+            {role !== 'student' ? (
+              <div className="ops-seg-tabs" role="tablist" aria-label="Room directory mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'rooms'}
+                  className={`ops-seg-tab ${viewMode === 'rooms' ? 'is-active' : ''}`}
+                  onClick={() => setViewMode('rooms')}
+                >
+                  <School size={14} aria-hidden="true" />
+                  <span>Rooms</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'bookings'}
+                  className={`ops-seg-tab ${viewMode === 'bookings' ? 'is-active' : ''}`}
+                  onClick={() => setViewMode('bookings')}
+                >
+                  <Calendar size={14} aria-hidden="true" />
+                  <span>Bookings ({bookings.length})</span>
+                </button>
+              </div>
+            ) : null}
+
+            {isAdmin ? (
+              <Button variant="primary" size="md" leftIcon={<Plus size={15} />} onClick={openCreateRoom}>
+                Add Room
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="ops-hero__stats">
+          {role === 'student' ? (
+            <>
+              <div className="ops-stat">
+                <div className="ops-stat__icon" aria-hidden="true">
+                  <Calendar size={18} />
+                </div>
+                <div className="ops-stat__copy">
+                  <strong>{bookings.length}</strong>
+                  <span>Visible Bookings</span>
+                </div>
+              </div>
+              <div className="ops-stat">
+                <div className="ops-stat__icon ops-stat__icon--green" aria-hidden="true">
+                  <CalendarCheck size={18} />
+                </div>
+                <div className="ops-stat__copy">
+                  <strong>{roomStats.confirmedBookings}</strong>
+                  <span>Confirmed Slots</span>
+                </div>
+              </div>
+              <div className="ops-stat">
+                <div className="ops-stat__icon ops-stat__icon--amber" aria-hidden="true">
+                  <Clock size={18} />
+                </div>
+                <div className="ops-stat__copy">
+                  <strong>{roomStats.pendingBookings}</strong>
+                  <span>Pending Approval</span>
+                </div>
+              </div>
+              <div className="ops-stat">
+                <div className="ops-stat__icon ops-stat__icon--info" aria-hidden="true">
+                  <Building2 size={18} />
+                </div>
+                <div className="ops-stat__copy">
+                  <strong>{rooms.length}</strong>
+                  <span>Campus Venues</span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="ops-stat">
+                <div className="ops-stat__icon" aria-hidden="true">
+                  <DoorOpen size={18} />
+                </div>
+                <div className="ops-stat__copy">
+                  <strong>{rooms.length}</strong>
+                  <span>Total Rooms</span>
+                </div>
+              </div>
+              <div className="ops-stat">
+                <div className="ops-stat__icon ops-stat__icon--green" aria-hidden="true">
+                  <CheckCircle size={18} />
+                </div>
+                <div className="ops-stat__copy">
+                  <strong>{roomStats.availableCount}</strong>
+                  <span>Available Now</span>
+                </div>
+              </div>
+              <div className="ops-stat">
+                <div className="ops-stat__icon ops-stat__icon--info" aria-hidden="true">
+                  <Users size={18} />
+                </div>
+                <div className="ops-stat__copy">
+                  <strong>{roomStats.totalSeats}</strong>
+                  <span>Total Seating</span>
+                </div>
+              </div>
+              <div className="ops-stat">
+                <div className="ops-stat__icon ops-stat__icon--amber" aria-hidden="true">
+                  <Calendar size={18} />
+                </div>
+                <div className="ops-stat__copy">
+                  <strong>{roomStats.activeBookings}</strong>
+                  <span>Active Bookings</span>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </section>
+
+      <div className="ops-toolbar">
+        {viewMode === 'rooms' ? (
+          <div className="ops-filter-pills" role="group" aria-label="Filter rooms by type">
+            {(['all', 'classroom', 'lab', 'seminar_hall', 'auditorium'] as Array<'all' | Room['type']>).map((type) => (
+              <button
+                key={type}
+                type="button"
+                className={`ops-pill ${filterType === type ? 'is-active' : ''}`}
+                onClick={() => setFilterType(type)}
+                aria-pressed={filterType === type}
+              >
+                {type === 'all' ? (
+                  <span>All ({roomTypeCounts.all})</span>
+                ) : (
+                  <>
+                    {roomTypeConfig[type].icon}
+                    <span>
+                      {roomTypeConfig[type].label} ({roomTypeCounts[type]})
+                    </span>
+                  </>
+                )}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="ops-filter-pills" role="group" aria-label="Filter bookings by status">
+            {(
+              [
+                { id: 'all', label: `All (${bookings.length})` },
+                { id: 'confirmed', label: `Confirmed (${roomStats.confirmedBookings})` },
+                { id: 'pending', label: `Pending (${roomStats.pendingBookings})` },
+                { id: 'cancelled', label: `Cancelled (${roomStats.cancelledBookings})` },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`ops-pill ${bookingStatusFilter === item.id ? 'is-active' : ''}`}
+                onClick={() => setBookingStatusFilter(item.id)}
+                aria-pressed={bookingStatusFilter === item.id}
+              >
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="ops-toolbar__right">
+          {viewMode === 'rooms' ? (
+            <div className="ops-select-wrap">
+              <Select
+                size="sm"
+                aria-label="Filter by floor"
+                value={floorFilter}
+                onChange={(event) => setFloorFilter(event.target.value)}
+              >
+                <option value="all">All floors</option>
+                {floors.map((floor) => (
+                  <option key={floor} value={String(floor)}>
+                    Floor {floor}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
+
+          <SearchInput
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={setSearch}
+            placeholder={viewMode === 'rooms' ? 'Search room, block, amenities...' : 'Search bookings, purpose...'}
+            ariaLabel="Search rooms or bookings"
+            className="ops-search-box"
           />
         </div>
-        <div className="page__filters">
-          {role !== 'student' ? (
-            <button
-              className={`filter-chip ${viewMode === 'rooms' ? 'filter-chip--active' : ''}`}
-              onClick={() => setViewMode('rooms')}
-              type="button"
-            >
-              <School size={13} /> Rooms
-            </button>
-          ) : null}
-          <button
-            className={`filter-chip ${viewMode === 'bookings' ? 'filter-chip--active' : ''}`}
-            onClick={() => setViewMode('bookings')}
-            type="button"
-          >
-            <Calendar size={13} /> Visible Bookings
-          </button>
-        </div>
-        {isAdmin ? (
-          <button className="btn btn--primary" onClick={openCreateRoom} type="button">
-            <Plus size={16} /> Add Room
-          </button>
-        ) : null}
       </div>
 
       {viewMode === 'rooms' ? (
-        <>
-          <div className="page__toolbar room-toolbar room-toolbar--sub">
-            <div className="page__filters">
-              {(['all', 'classroom', 'lab', 'seminar_hall', 'auditorium'] as Array<'all' | Room['type']>).map((type) => (
-                <button
-                  key={type}
-                  className={`filter-chip ${filterType === type ? 'filter-chip--active' : ''}`}
-                  onClick={() => setFilterType(type)}
-                  type="button"
-                >
-                  {type === 'all' ? <><SlidersHorizontal size={13} /> All types</> : <>{roomTypeConfig[type].icon} {roomTypeConfig[type].label}</>}
-                </button>
-              ))}
-            </div>
-            <select className="room-filter-select" value={floorFilter} onChange={(event) => setFloorFilter(event.target.value)}>
-              <option value="all">All floors</option>
-              {floors.map((floor) => (
-                <option key={floor} value={floor}>Floor {floor}</option>
-              ))}
-            </select>
+        filteredRooms.length === 0 ? (
+          <div className="ops-empty-card">
+            <EmptyState
+              icon={<School size={22} />}
+              title="No rooms found"
+              description="Try adjusting the room type filter, floor selector, or search query."
+            />
           </div>
-
+        ) : (
           <div className="rooms-grid">
             {filteredRooms.map((room) => {
               const type = roomTypeConfig[room.type];
               return (
-                <div key={room.id} className="room-card">
+                <article key={room.id} className="room-card">
                   <div className="room-card__header">
-                    <div className="room-card__type" style={{ color: type.color, display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      {type.icon} {type.label}
-                    </div>
-                    <span className={`room-card__status ${room.available ? 'room-card__status--available' : 'room-card__status--booked'}`}>
-                      {room.available
-                        ? <><BadgeCheck size={13} color="var(--accent-green)" /> Available</>
-                        : <><Circle size={13} color="var(--accent-red)" fill="var(--accent-red)" /> Unavailable</>}
+                    <span className={`room-card__type room-card__type--${room.type}`}>
+                      {type.icon}
+                      <span>{type.label}</span>
+                    </span>
+                    <StatusBadge
+                      variant={room.available ? 'success' : 'danger'}
+                      label={room.available ? 'Available' : 'Unavailable'}
+                      icon={room.available ? <BadgeCheck size={13} /> : <Circle size={11} fill="currentColor" />}
+                    />
+                  </div>
+
+                  <h4 className="room-card__name">{room.name}</h4>
+
+                  <div className="room-card__info">
+                    <span>
+                      <Users size={14} aria-hidden="true" />
+                      {room.capacity} seats
+                    </span>
+                    <span>
+                      <MapPin size={14} aria-hidden="true" />
+                      {room.building} · Floor {room.floor}
                     </span>
                   </div>
-                  <h4 className="room-card__name">{room.name}</h4>
-                  <div className="room-card__info">
-                    <span><Users size={14} /> Capacity: {room.capacity}</span>
-                    <span><MapPin size={14} /> {room.building} / Floor {room.floor}</span>
-                  </div>
+
                   <div className="room-card__amenities">
                     {room.amenities.map((amenity) => (
                       <span key={amenity} className="amenity-tag">
-                        {amenityIcons[amenity] ?? <Building2 size={14} />} {amenity}
+                        {amenityIcons[amenity] ?? <Building2 size={13} aria-hidden="true" />}
+                        <span>{amenity}</span>
                       </span>
                     ))}
                   </div>
+
                   <div className="room-card__actions">
                     {canBook ? (
-                      <button
-                        className="btn btn--primary btn--full"
+                      <Button
+                        variant="primary"
+                        size="sm"
                         disabled={!room.available}
                         onClick={() => openBookRoom(room)}
-                        type="button"
                       >
                         {room.available ? 'Book Room' : 'Unavailable'}
-                      </button>
+                      </Button>
                     ) : (
                       <div className="room-card__viewonly">
-                        <Lock size={13} /> Booking restricted to faculty and admins
+                        <Lock size={13} aria-hidden="true" />
+                        <span>Booking restricted to faculty and admins</span>
                       </div>
                     )}
                     {isAdmin ? (
-                      <button className="btn btn--outline btn--full" onClick={() => openEditRoom(room)} type="button">
-                        <Edit3 size={14} /> Edit Room
-                      </button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        leftIcon={<Edit3 size={13} />}
+                        onClick={() => openEditRoom(room)}
+                      >
+                        Edit
+                      </Button>
                     ) : null}
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
-        </>
+        )
       ) : (
         <div className="bookings-list">
           {filteredBookings.length === 0 ? (
-            <div className="empty-state">
-              <span className="empty-state__icon"><Calendar size={48} strokeWidth={1} /></span>
-              <h3>No visible room bookings</h3>
-              <p>Bookings targeted to your role, department, or semester will appear here.</p>
+            <div className="ops-empty-card">
+              <EmptyState
+                icon={<Calendar size={22} />}
+                title="No visible room bookings"
+                description="Bookings targeted to your role, department, or semester will appear here."
+              />
             </div>
           ) : (
             filteredBookings.map((booking) => (
-              <div key={booking.id} className={`booking-card booking-card--${booking.status}`}>
+              <article key={booking.id} className={`booking-card booking-card--${booking.status}`}>
                 <div className="booking-card__left">
-                  <div className="booking-card__time">
-                    <Clock size={14} />
-                    <span>{booking.startTime} - {booking.endTime}</span>
+                  <div className="booking-card__top-row">
+                    <span className="booking-card__time">
+                      <Clock size={13} aria-hidden="true" />
+                      <span>
+                        {booking.startTime} – {booking.endTime}
+                      </span>
+                    </span>
+                    <span className="booking-card__date">
+                      <Calendar size={13} aria-hidden="true" />
+                      <span>{fmtBookingDate(booking.date)}</span>
+                    </span>
                   </div>
+
                   <h4>{booking.purpose}</h4>
-                  <p>{booking.roomName} / Booked by {booking.bookedBy}</p>
-                  <span className="booking-card__audience"><Users size={13} /> {booking.targetLabel ?? 'All users'}</span>
-                </div>
-                <div className="booking-card__right">
-                  <span className={`booking-status booking-status--${booking.status}`}>
-                    {booking.status === 'confirmed' && <><CheckCircle size={14} /> Confirmed</>}
-                    {booking.status === 'pending' && <><Circle size={14} /> Pending</>}
-                    {booking.status === 'cancelled' && <><XCircle size={14} /> Cancelled</>}
+                  <p className="booking-card__sub">
+                    {booking.roomName} · Reserved by {booking.bookedBy}
+                  </p>
+                  <span className="booking-card__audience">
+                    <Users size={12} aria-hidden="true" />
+                    <span>{booking.targetLabel ?? 'All University Members'}</span>
                   </span>
-                  <span className="booking-card__date"><Calendar size={14} /> {booking.date}</span>
+                </div>
+
+                <div className="booking-card__right">
+                  <StatusBadge
+                    variant={
+                      booking.status === 'confirmed'
+                        ? 'success'
+                        : booking.status === 'pending'
+                          ? 'pending'
+                          : 'neutral'
+                    }
+                    label={
+                      booking.status === 'confirmed'
+                        ? 'Confirmed'
+                        : booking.status === 'pending'
+                          ? 'Pending'
+                          : 'Cancelled'
+                    }
+                  />
+                  {isAdmin && booking.status === 'pending' ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      leftIcon={<CheckCircle size={14} />}
+                      onClick={() => approveBooking(booking.id)}
+                    >
+                      Approve
+                    </Button>
+                  ) : null}
                   {booking.status !== 'cancelled' && canCancel(booking) ? (
-                    <button className="btn btn--danger btn--sm" onClick={() => cancelBooking(booking.id)} type="button">
-                      <Trash2 size={14} /> Cancel
-                    </button>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      leftIcon={<Trash2 size={14} />}
+                      onClick={() => setCancelTarget(booking)}
+                    >
+                      Cancel
+                    </Button>
                   ) : null}
                 </div>
-              </div>
+              </article>
             ))
           )}
         </div>
       )}
 
-      {viewMode === 'rooms' && filteredRooms.length === 0 ? (
-        <div className="empty-state">
-          <span className="empty-state__icon"><School size={48} strokeWidth={1} /></span>
-          <h3>No rooms found</h3>
-          <p>Try changing the search, type, or floor filter.</p>
-        </div>
-      ) : null}
-
-      {showRoomForm && (
-        <div className="modal-overlay" onClick={() => setShowRoomForm(false)}>
-          <div className="modal room-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="modal__header">
-              <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <School size={18} /> {editingRoom ? 'Edit Room' : 'Add Room'}
-              </h3>
-              <button className="modal__close" onClick={() => setShowRoomForm(false)} type="button">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={submitRoom} className="modal__form">
-              {roomError ? <div className="auth-err">{roomError}</div> : null}
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Room Number / Name</label>
-                  <input value={roomForm.name} onChange={(event) => setRoomForm({ ...roomForm, name: event.target.value })} placeholder="Lecture Hall A-101" required />
-                </div>
-                <div className="form-group">
-                  <label>Room Type</label>
-                  <select value={roomForm.type} onChange={(event) => setRoomForm({ ...roomForm, type: event.target.value as Room['type'] })}>
-                    <option value="classroom">Classroom</option>
-                    <option value="lab">Laboratory</option>
-                    <option value="seminar_hall">Seminar Hall</option>
-                    <option value="auditorium">Auditorium</option>
-                  </select>
-                </div>
-              </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Building / Block</label>
-                  <input value={roomForm.building} onChange={(event) => setRoomForm({ ...roomForm, building: event.target.value })} placeholder="Main Academic Block" required />
-                </div>
-                <div className="form-group">
-                  <label>Floor</label>
-                  <input type="number" value={roomForm.floor} onChange={(event) => setRoomForm({ ...roomForm, floor: event.target.value })} placeholder="1" required />
-                </div>
-              </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Capacity</label>
-                  <input type="number" min={1} value={roomForm.capacity} onChange={(event) => setRoomForm({ ...roomForm, capacity: event.target.value })} placeholder="60" required />
-                </div>
-                <label className="checkbox-group room-availability-toggle">
-                  <input type="checkbox" checked={roomForm.available} onChange={(event) => setRoomForm({ ...roomForm, available: event.target.checked })} />
-                  <span>Available for booking</span>
-                </label>
-              </div>
-              <div className="form-group">
-                <label>Amenities</label>
-                <div className="room-amenity-picker">
-                  {amenityOptions.map((amenity) => (
-                    <button
-                      key={amenity}
-                      type="button"
-                      className={`filter-chip ${roomForm.amenities.includes(amenity) ? 'filter-chip--active' : ''}`}
-                      onClick={() => toggleAmenity(amenity)}
-                    >
-                      {amenityIcons[amenity] ?? <Building2 size={13} />} {amenity}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <button type="submit" className="btn btn--primary btn--full" disabled={savingRoom}>
-                {savingRoom ? 'Saving...' : editingRoom ? 'Update Room' : 'Create Room'}
-              </button>
-            </form>
+      <Modal
+        open={showRoomForm}
+        onClose={() => setShowRoomForm(false)}
+        title={editingRoom ? 'Edit Room' : 'Add Room'}
+        subtitle="Configure room capacity, location, and available campus amenities"
+        icon={<School size={18} />}
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setShowRoomForm(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="room-editor-form" variant="primary" loading={savingRoom}>
+              {editingRoom ? 'Update Room' : 'Create Room'}
+            </Button>
+          </>
+        }
+      >
+        <form id="room-editor-form" onSubmit={submitRoom} className="ui-form-stack">
+          {roomError ? <div className="ops-form-error">{roomError}</div> : null}
+          <div className="form-row">
+            <Input
+              label="Room Number / Name"
+              required
+              value={roomForm.name}
+              onChange={(event) => setRoomForm({ ...roomForm, name: event.target.value })}
+              placeholder="Lecture Hall A-101"
+            />
+            <Select
+              label="Room Type"
+              value={roomForm.type}
+              onChange={(event) => setRoomForm({ ...roomForm, type: event.target.value as Room['type'] })}
+            >
+              <option value="classroom">Classroom</option>
+              <option value="lab">Laboratory</option>
+              <option value="seminar_hall">Seminar Hall</option>
+              <option value="auditorium">Auditorium</option>
+            </Select>
           </div>
-        </div>
-      )}
-
-      {showBookForm && selectedRoom && (
-        <div className="modal-overlay" onClick={() => setShowBookForm(false)}>
-          <div className="modal room-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="modal__header">
-              <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Calendar size={18} /> Book: {selectedRoom.name}</h3>
-              <button className="modal__close" onClick={() => setShowBookForm(false)} type="button">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={submitBooking} className="modal__form">
-              {bookingError ? <div className="auth-err">{bookingError}</div> : null}
-              <div className="form-group">
-                <label>Purpose</label>
-                <textarea value={bookingForm.purpose} onChange={(event) => setBookingForm({ ...bookingForm, purpose: event.target.value })} placeholder="Class, lab session, meeting, exam, event..." rows={3} required />
-              </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Date</label>
-                  <input type="date" value={bookingForm.date} onChange={(event) => setBookingForm({ ...bookingForm, date: event.target.value })} required />
-                </div>
-                <div className="form-group">
-                  <label>Audience</label>
-                  <select
-                    value={bookingForm.targetRole}
-                    onChange={(event) => setBookingForm({ ...bookingForm, targetRole: event.target.value as BookingTargetRole })}
-                    disabled={isTeacher}
+          <div className="form-row">
+            <Input
+              label="Building / Block"
+              required
+              value={roomForm.building}
+              onChange={(event) => setRoomForm({ ...roomForm, building: event.target.value })}
+              placeholder="Main Academic Block"
+            />
+            <Input
+              label="Floor"
+              type="number"
+              required
+              value={roomForm.floor}
+              onChange={(event) => setRoomForm({ ...roomForm, floor: event.target.value })}
+              placeholder="1"
+            />
+          </div>
+          <div className="form-row">
+            <Input
+              label="Capacity"
+              type="number"
+              min={1}
+              required
+              value={roomForm.capacity}
+              onChange={(event) => setRoomForm({ ...roomForm, capacity: event.target.value })}
+              placeholder="60"
+            />
+            <label className="checkbox-group room-availability-toggle">
+              <input
+                type="checkbox"
+                checked={roomForm.available}
+                onChange={(event) => setRoomForm({ ...roomForm, available: event.target.checked })}
+              />
+              <span>Available for booking</span>
+            </label>
+          </div>
+          <div className="ui-field">
+            <span className="ui-field__label">Amenities</span>
+            <div className="room-amenity-picker">
+              {amenityOptions.map((amenity) => {
+                const selected = roomForm.amenities.includes(amenity);
+                return (
+                  <button
+                    key={amenity}
+                    type="button"
+                    className={`ops-pill ${selected ? 'is-active' : ''}`}
+                    onClick={() => toggleAmenity(amenity)}
+                    aria-pressed={selected}
                   >
-                    <option value="all">All users</option>
-                    <option value="student">Students</option>
-                    <option value="teacher">Teachers</option>
-                    {isAdmin ? <option value="admin">Admins</option> : null}
-                  </select>
-                </div>
-              </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Start Time</label>
-                  <input type="time" value={bookingForm.startTime} onChange={(event) => setBookingForm({ ...bookingForm, startTime: event.target.value })} required />
-                </div>
-                <div className="form-group">
-                  <label>End Time</label>
-                  <input type="time" value={bookingForm.endTime} onChange={(event) => setBookingForm({ ...bookingForm, endTime: event.target.value })} required />
-                </div>
-              </div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Department</label>
-                  {isTeacher ? (
-                    <input type="text" value={currentUser?.department ?? ''} disabled />
-                  ) : (
-                    <select value={bookingForm.targetDepartment} onChange={(event) => setBookingForm({ ...bookingForm, targetDepartment: event.target.value, targetSemester: '' })}>
-                      <option value="">All departments</option>
-                      {departments.map((department) => (
-                        <option key={department.id} value={department.name}>{department.name}</option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-                <div className="form-group">
-                  <label>Semester</label>
-                  <select value={bookingForm.targetSemester} onChange={(event) => setBookingForm({ ...bookingForm, targetSemester: event.target.value })}>
-                    <option value="">All semesters</option>
-                    {semesterOptions.map((semester) => (
-                      <option key={semester} value={semester}>Semester {semester}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="form-group">
-                <label>Course</label>
-                <select value={bookingForm.targetCourse} onChange={(event) => setBookingForm({ ...bookingForm, targetCourse: event.target.value })}>
-                  <option value="">All courses</option>
-                  {courseOptions.map((course) => (
-                    <option key={course} value={course}>{course}</option>
-                  ))}
-                </select>
-              </div>
-              <button type="submit" className="btn btn--primary btn--full" disabled={savingBooking}>
-                {savingBooking ? 'Booking...' : 'Confirm Booking'}
-              </button>
-            </form>
+                    {amenityIcons[amenity] ?? <Building2 size={13} />}
+                    <span>{amenity}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(showBookForm && selectedRoom)}
+        onClose={() => setShowBookForm(false)}
+        title={selectedRoom ? `Book ${selectedRoom.name}` : 'Book Room'}
+        subtitle="Schedule room reservation for a class, lab, seminar, or examination"
+        icon={<Calendar size={18} />}
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setShowBookForm(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="room-booking-form" variant="primary" loading={savingBooking}>
+              Confirm Booking
+            </Button>
+          </>
+        }
+      >
+        <form id="room-booking-form" onSubmit={submitBooking} className="ui-form-stack">
+          {bookingError ? <div className="ops-form-error">{bookingError}</div> : null}
+          <Textarea
+            label="Purpose"
+            required
+            value={bookingForm.purpose}
+            onChange={(event) => setBookingForm({ ...bookingForm, purpose: event.target.value })}
+            placeholder="Class, lab session, meeting, exam, event..."
+            rows={3}
+          />
+          <div className="form-row">
+            <DatePicker
+              label="Date"
+              required
+              value={bookingForm.date}
+              onChange={(event) => setBookingForm({ ...bookingForm, date: event.target.value })}
+            />
+            <Select
+              label="Audience"
+              value={bookingForm.targetRole}
+              onChange={(event) =>
+                setBookingForm({ ...bookingForm, targetRole: event.target.value as BookingTargetRole })
+              }
+              disabled={isTeacher}
+            >
+              <option value="all">All users</option>
+              <option value="student">Students</option>
+              <option value="teacher">Teachers</option>
+              {isAdmin ? <option value="admin">Admins</option> : null}
+            </Select>
+          </div>
+          <div className="form-row">
+            <Input
+              label="Start Time"
+              type="time"
+              required
+              value={bookingForm.startTime}
+              onChange={(event) => setBookingForm({ ...bookingForm, startTime: event.target.value })}
+            />
+            <Input
+              label="End Time"
+              type="time"
+              required
+              value={bookingForm.endTime}
+              onChange={(event) => setBookingForm({ ...bookingForm, endTime: event.target.value })}
+            />
+          </div>
+          <div className="form-row">
+            {isTeacher ? (
+              <Input label="Department" value={currentUser?.department ?? ''} disabled />
+            ) : (
+              <Select
+                label="Department"
+                value={bookingForm.targetDepartment}
+                onChange={(event) =>
+                  setBookingForm({ ...bookingForm, targetDepartment: event.target.value, targetSemester: '' })
+                }
+              >
+                <option value="">All departments</option>
+                {departments.map((department) => (
+                  <option key={department.id} value={department.name}>
+                    {department.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+            <Select
+              label="Semester"
+              value={bookingForm.targetSemester}
+              onChange={(event) => setBookingForm({ ...bookingForm, targetSemester: event.target.value })}
+            >
+              <option value="">All semesters</option>
+              {semesterOptions.map((semester) => (
+                <option key={semester} value={String(semester)}>
+                  Semester {semester}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <Select
+            label="Course"
+            value={bookingForm.targetCourse}
+            onChange={(event) => setBookingForm({ ...bookingForm, targetCourse: event.target.value })}
+          >
+            <option value="">All courses</option>
+            {courseOptions.map((course) => (
+              <option key={course} value={course}>
+                {course}
+              </option>
+            ))}
+          </Select>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={() => {
+          if (cancelTarget) cancelBooking(cancelTarget.id);
+          setCancelTarget(null);
+        }}
+        title="Cancel Room Booking"
+        description={
+          cancelTarget
+            ? `Cancel reservation for ${cancelTarget.roomName} on ${fmtBookingDate(cancelTarget.date)} (${cancelTarget.startTime}–${cancelTarget.endTime})?`
+            : ''
+        }
+        confirmLabel="Cancel Booking"
+        tone="danger"
+      />
     </div>
   );
 };

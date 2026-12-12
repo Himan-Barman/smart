@@ -4,9 +4,10 @@ import SuggestInput, { type SuggestOption } from '../../components/SuggestInput'
 import { getInitials, getAvatarGradient, formatDate } from './constants';
 import {
   Users, GraduationCap, User as UserIcon, ShieldCheck, Clock,
-  Building2, UserPlus, AlertTriangle, MoreVertical, Eye, Pencil,
+  Building2, UserPlus, MoreVertical, Eye, Pencil,
   KeyRound, Trash2, Mail, CheckCircle, X, ChevronLeft, ChevronRight,
 } from 'lucide-react';
+import { ConfirmDialog } from '../../components/ui';
 import type { UserStats } from './constants';
 
 const roleLabel = (role: UserRole): string => (role === 'teacher' ? 'Faculty' : 'Student');
@@ -145,17 +146,12 @@ export const ProfileDrawer: React.FC<{ person: RegisteredPerson; onClose: () => 
 );
 
 /* ── Delete Confirm Modal ── */
-export const DeleteModal: React.FC<{ person: RegisteredPerson; onConfirm: () => void; onCancel: () => void }> = ({ person, onConfirm, onCancel }) => (
-  <div className="modal-overlay" onClick={onCancel}>
-    <div className="modal modal--sm" onClick={e => e.stopPropagation()}>
-      <div className="modal__header modal__header--danger"><h3><AlertTriangle size={18}/> Delete User</h3><button className="modal__close" onClick={onCancel}><X size={18}/></button></div>
-      <div className="modal__body">
-        <p>Remove <strong>{person.name}</strong> ({person.email})?</p>
-        <p className="delete-warning">{person.isVerified ? 'This verified account and its admin-added user record will be removed.' : 'This pending user will no longer be able to create an account.'}</p>
-      </div>
-      <div className="modal__actions"><button className="btn btn--outline" onClick={onCancel}>Cancel</button><button className="btn btn--danger" onClick={onConfirm}><Trash2 size={14}/> Delete</button></div>
-    </div>
-  </div>
+export const DeleteModal: React.FC<{ person: RegisteredPerson; onConfirm: () => void | Promise<void>; onCancel: () => void }> = ({ person, onConfirm, onCancel }) => (
+  <ConfirmDialog open onClose={onCancel} onConfirm={onConfirm}
+    title="Delete this user?"
+    description={person.isVerified ? 'The account and its registration record will be removed. This user will lose access to the campus workspace.' : 'This registration record will be removed. The user will no longer be able to create an account using it.'}
+    itemName={person.name} itemDetail={`${person.email} / ${roleLabel(person.role)}`}
+    confirmLabel="Delete user" tone="danger" />
 );
 
 /* ── Add User Modal ── */

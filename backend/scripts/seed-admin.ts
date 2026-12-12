@@ -1,50 +1,48 @@
-import { PrismaClient } from '@prisma/client';
-import bcrypt from 'bcryptjs';
+﻿import "dotenv/config";
+import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
+import { z } from "zod";
 
 const prisma = new PrismaClient();
 
-const ADMIN_ID = 'ADMIN001';
-const ADMIN_EMAIL = 'admin@technoindiaeducation.com';
-const ADMIN_PASSWORD = 'Admin@SmartCampus2026';
-
 async function main(): Promise<void> {
-  const passwordHash = await bcrypt.hash(ADMIN_PASSWORD, 12);
-
-  // Clean up any existing admin with this ID or email
-  await prisma.notification.deleteMany({ where: { userId: ADMIN_ID } });
-  await prisma.skill.deleteMany({ where: { userId: ADMIN_ID } });
-  await prisma.feedback.deleteMany({ where: { userId: ADMIN_ID } });
-  await prisma.user.deleteMany({ where: { OR: [{ id: ADMIN_ID }, { email: ADMIN_EMAIL }] } });
-
-  const admin = await prisma.user.create({
+  const credentials = z
+    .object({
+      ADMIN_EMAIL: z.string().email(),
+      ADMIN_PASSWORD: z.string().min(12),
+    })
+    .parse(process.env);
+  const email = credentials.ADMIN_EMAIL.toLowerCase();
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    if (existing.role !== "ADMIN")
+      throw new Error(
+        "This email already belongs to a non-admin account. No changes made.",
+      );
+    console.log(
+      "Administrator already exists. Account and password left unchanged.",
+    );
+    return;
+  }
+  await prisma.user.create({
     data: {
-      id: ADMIN_ID,
-      name: 'Campus Administrator',
-      email: ADMIN_EMAIL,
-      role: 'ADMIN',
-      department: 'Administration',
-      passwordHash,
+      name: "Campus Administrator",
+      email,
+      role: "ADMIN",
+      department: "Administration",
+      passwordHash: await bcrypt.hash(credentials.ADMIN_PASSWORD, 12),
     },
   });
-
-  console.log('');
-  console.log('┌─────────────────────────────────────────────────┐');
-  console.log('│          ✅  Admin Account Created               │');
-  console.log('├─────────────────────────────────────────────────┤');
-  console.log(`│  Username:  admin                               │`);
-  console.log(`│  Password:  ${ADMIN_PASSWORD}       │`);
-  console.log(`│  Email:     ${admin.email}  │`);
-  console.log(`│  Role:      ${admin.role}                            │`);
-  console.log('├─────────────────────────────────────────────────┤');
-  console.log('│  Login → type "admin" in the username field     │');
-  console.log('│  The domain @technoindiaeducation.com is auto   │');
-  console.log('└─────────────────────────────────────────────────┘');
-  console.log('');
+  console.log(
+    "Administrator created. Sign in with the full configured email address.",
+  );
 }
 
 main()
-  .catch((e) => {
-    console.error('Failed to seed admin:', e.message);
-    process.exit(1);
+  .catch(() => {
+    console.error(
+      "Admin setup failed. Check ADMIN_EMAIL, ADMIN_PASSWORD (at least 12 characters), and database connectivity.",
+    );
+    process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());

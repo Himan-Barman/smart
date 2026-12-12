@@ -115,7 +115,7 @@ const SuggestInput: React.FC<SuggestInputProps> = ({
                     </div>
                     {opt.badge && (
                       <span className="sm__dropdown-item-type"
-                        style={{ background: opt.badgeBg || 'rgba(59,108,245,0.08)', color: opt.badgeColor || '#3b6cf5' }}>
+                        style={{ background: opt.badgeBg || 'var(--color-primary-light)', color: opt.badgeColor || 'var(--color-primary)' }}>
                         {opt.badge}
                       </span>
                     )}

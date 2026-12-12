@@ -1,20 +1,47 @@
-import React, { useState, useMemo } from 'react';
-import { useApp } from '../context/AppContext';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Award,
+  BookOpen,
+  Briefcase,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  CreditCard,
+  FileText,
+  FolderOpen,
+  GraduationCap,
+  Layers,
+  MapPin,
+  Shield,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Users,
+  Zap,
+} from 'lucide-react';
+import { useApp, useBreadcrumbs, type NavTrailStep } from '../context/AppContext';
 import { courseCategories } from '../data/coursesData';
 import {
-  ArrowLeft, BookOpen, Layers, Clock,
-  Users, Award, TrendingUp, Briefcase, Shield, ChevronDown,
-  ChevronRight, Star, FlaskConical, FolderOpen, CheckCircle2,
-  DollarSign, MapPin, Sparkles, Target, Zap, FileText,
-} from 'lucide-react';
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  EmptyState,
+  StatusBadge,
+  Tabs,
+} from '../components/ui';
+import { CourseHero, SubjectCurriculumTable } from '../components/CoursePrimitives';
 import { COURSE_ICON_MAP } from '../utils/courseIconMap';
+
+type CourseTabId = 'overview' | 'curriculum' | 'faculty' | 'careers';
 
 const CourseDetailPage: React.FC = () => {
   const { selectedCourseKey, setCurrentPage } = useApp();
-  const [activeTab, setActiveTab] = useState<'overview' | 'curriculum' | 'faculty' | 'careers'>('overview');
-  const [expandedSem, setExpandedSem] = useState<number | null>(1);
+  const [activeTab, setActiveTab] = useState<CourseTabId>('overview');
+  const [expandedSems, setExpandedSems] = useState<number[]>([1]);
 
-  // Find course by key (catId-abbreviation)
   const courseData = useMemo(() => {
     if (!selectedCourseKey) return null;
     for (const cat of courseCategories) {
@@ -29,169 +56,192 @@ const CourseDetailPage: React.FC = () => {
 
   const goBack = () => setCurrentPage('departments');
 
+  useBreadcrumbs(
+    (() => {
+      const tabLabelMap: Record<CourseTabId, string> = {
+        overview: 'Overview',
+        curriculum: 'Curriculum',
+        faculty: 'Faculty',
+        careers: 'Careers',
+      };
+      const steps: NavTrailStep[] = [
+        { label: 'Courses', onClick: () => setCurrentPage('departments') },
+      ];
+      if (!courseData) {
+        steps.push({ label: 'Program Not Found' });
+        return steps;
+      }
+      steps.push({
+        label: courseData.course.abbreviation,
+        onClick: () => {
+          setActiveTab('overview');
+          setExpandedSems([1]);
+        },
+      });
+      if (activeTab === 'curriculum' && expandedSems.length === 1) {
+        steps.push({
+          label: 'Curriculum',
+          onClick: () => setExpandedSems([]),
+        });
+        steps.push({ label: `Semester ${expandedSems[0]}` });
+      } else {
+        steps.push({ label: tabLabelMap[activeTab] });
+      }
+      return steps;
+    })(),
+    [courseData, activeTab, expandedSems, setCurrentPage],
+  );
+
   if (!courseData) {
     return (
-      <div className="page" style={{ textAlign: 'center', paddingTop: 60 }}>
-        <h2>Course not found</h2>
-        <button className="btn btn--primary" style={{ marginTop: 16 }} onClick={goBack}>
-          <ArrowLeft size={16} /> Back to Departments
-        </button>
+      <div className="page crs-page">
+        <EmptyState
+          icon={<GraduationCap size={20} />}
+          title="Program not found"
+          description="Select a degree program from the Courses catalog to view curriculum, faculty, and career outcomes."
+          action={
+            <Button variant="primary" size="sm" leftIcon={<ArrowLeft size={15} />} onClick={goBack}>
+              Back to Courses
+            </Button>
+          }
+        />
       </div>
     );
   }
 
   const { course, category } = courseData;
-  const TYPE_ICONS: Record<string, React.ReactNode> = {
-    core: <BookOpen size={13} />, elective: <Star size={13} />,
-    lab: <FlaskConical size={13} />, project: <Layers size={13} />,
-  };
-  const TYPE_COLORS: Record<string, string> = {
-    core: '#3b6cf5', elective: '#d07a1a', lab: '#1a9d5c', project: '#6c52e8',
+  const totalSyllabusSubjects = course.semesterData.reduce((sum, sem) => sum + sem.subjects.length, 0);
+  const allExpanded =
+    course.semesterData.length > 0 &&
+    course.semesterData.every((sem) => expandedSems.includes(sem.semester));
+
+  const toggleSemester = (semNum: number) => {
+    setExpandedSems((current) =>
+      current.includes(semNum) ? current.filter((n) => n !== semNum) : [...current, semNum],
+    );
   };
 
-  const tabs = [
-    { id: 'overview' as const, label: 'Overview', icon: <FileText size={15} /> },
-    { id: 'curriculum' as const, label: 'Curriculum', icon: <BookOpen size={15} /> },
-    { id: 'faculty' as const, label: 'Faculty', icon: <Users size={15} /> },
-    { id: 'careers' as const, label: 'Careers', icon: <Briefcase size={15} /> },
-  ];
+  const toggleAllSemesters = () => {
+    setExpandedSems(allExpanded ? [] : course.semesterData.map((sem) => sem.semester));
+  };
+
+  const categoryShort = category.title.replace(' Courses', '').replace(' Programs', '');
 
   return (
-    <div className="page cd-page">
-      {/* Back */}
-      <button className="cd-back" onClick={goBack}>
-        <ArrowLeft size={18} />
-        <span>Back to Departments</span>
-      </button>
-
-      {/* Hero */}
-      <div className="cd-hero">
-        <div className="cd-hero__bg">
-          <div className="cd-hero__mesh" />
-          <div className="cd-hero__glow cd-hero__glow--1" />
-          <div className="cd-hero__glow cd-hero__glow--2" />
-        </div>
-        <div className="cd-hero__content">
-          <div className="cd-hero__top">
-            <span className="cd-hero__emoji" style={{display:'inline-flex',alignItems:'center',justifyContent:'center'}}>
-              {COURSE_ICON_MAP[course.icon] || COURSE_ICON_MAP['default']}
-            </span>
-            <div className="cd-hero__badges">
-              <span className="cd-hero__badge" style={{ background: category.color + '22', color: category.color, border: `1px solid ${category.color}44` }}>
-                {category.title.replace(' Courses', '').replace(' Programs', '')}
-              </span>
-              <span className="cd-hero__badge cd-hero__badge--acc">
-                <Shield size={12} /> {course.accreditation}
-              </span>
-            </div>
-          </div>
-          <h1 className="cd-hero__title">{course.name}</h1>
-          <p className="cd-hero__abbr">{course.abbreviation}</p>
-          <p className="cd-hero__desc">{course.description}</p>
-        </div>
-        <div className="cd-hero__stats">
-          <div className="cd-hero__stat">
-            <Clock size={18} />
-            <span className="cd-hero__stat-val">{course.duration}</span>
-            <span className="cd-hero__stat-lbl">Duration</span>
-          </div>
-          <div className="cd-hero__stat">
-            <Layers size={18} />
-            <span className="cd-hero__stat-val">{course.semesters}</span>
-            <span className="cd-hero__stat-lbl">Semesters</span>
-          </div>
-          <div className="cd-hero__stat">
-            <Award size={18} />
-            <span className="cd-hero__stat-val">{course.totalCredits}</span>
-            <span className="cd-hero__stat-lbl">Total Credits</span>
-          </div>
-          <div className="cd-hero__stat">
-            <DollarSign size={18} />
-            <span className="cd-hero__stat-val">{course.annualFee}</span>
-            <span className="cd-hero__stat-lbl">Annual Fee</span>
-          </div>
-          <div className="cd-hero__stat">
-            <Users size={18} />
-            <span className="cd-hero__stat-val">{course.faculty.length}</span>
-            <span className="cd-hero__stat-lbl">Faculty</span>
-          </div>
-          <div className="cd-hero__stat">
-            <TrendingUp size={18} />
-            <span className="cd-hero__stat-val">{course.careerPaths.length}+</span>
-            <span className="cd-hero__stat-lbl">Career Paths</span>
-          </div>
-        </div>
+    <div className="page crs-page">
+      <div className="crs-back-row">
+        <Button variant="ghost" size="sm" leftIcon={<ArrowLeft size={15} />} onClick={goBack}>
+          Back to Courses
+        </Button>
       </div>
 
-      {/* Tab Navigation */}
-      <div className="cd-tabs">
-        {tabs.map(t => (
-          <button
-            key={t.id}
-            className={`cd-tab ${activeTab === t.id ? 'cd-tab--active' : ''}`}
-            onClick={() => setActiveTab(t.id)}
-          >
-            {t.icon} {t.label}
-          </button>
-        ))}
-      </div>
+      <CourseHero
+        wide
+        meta={
+          <>
+            <StatusBadge variant="info" label={course.accreditation} icon={<Shield size={12} />} />
+            <span className="crs-hero__tag">{categoryShort}</span>
+            <span className="crs-hero__tag">{course.abbreviation}</span>
+          </>
+        }
+        icon={COURSE_ICON_MAP[course.icon] || COURSE_ICON_MAP.default}
+        title={course.name}
+        subtitle={course.description}
+        metrics={[
+          { label: 'Duration', value: course.duration, icon: <Clock size={14} /> },
+          { label: 'Semesters', value: course.semesters, icon: <Layers size={14} /> },
+          { label: 'Credits', value: course.totalCredits, icon: <Award size={14} /> },
+          { label: 'Annual Fee', value: course.annualFee, icon: <CreditCard size={14} /> },
+          { label: 'Faculty', value: course.faculty.length, icon: <Users size={14} /> },
+          { label: 'Careers', value: `${course.careerPaths.length}+`, icon: <TrendingUp size={14} /> },
+        ]}
+      />
 
-      {/* Tab Content */}
+      <Tabs
+        ariaLabel="Program detail sections"
+        activeTab={activeTab}
+        onChange={(id) => setActiveTab(id as CourseTabId)}
+        tabs={[
+          { id: 'overview', label: 'Overview', icon: <FileText size={14} /> },
+          {
+            id: 'curriculum',
+            label: 'Curriculum',
+            icon: <BookOpen size={14} />,
+            badge: totalSyllabusSubjects,
+          },
+          {
+            id: 'faculty',
+            label: 'Faculty',
+            icon: <Users size={14} />,
+            badge: course.faculty.length,
+          },
+          {
+            id: 'careers',
+            label: 'Careers',
+            icon: <Briefcase size={14} />,
+            badge: course.careerPaths.length,
+          },
+        ]}
+      />
+
       <div className="cd-content">
-        {/* ══════ OVERVIEW ══════ */}
-        {activeTab === 'overview' && (
+        {activeTab === 'overview' ? (
           <div className="cd-overview">
-            {/* Eligibility */}
-            <div className="cd-card">
-              <div className="cd-card__head">
-                <CheckCircle2 size={18} className="cd-card__head-icon" />
-                <h3>Eligibility Criteria</h3>
-              </div>
-              <div className="cd-card__body">
+            <Card>
+              <CardHeader
+                title="Eligibility Criteria"
+                subtitle="Admission prerequisites & qualification standards"
+                icon={<CheckCircle2 size={17} color="var(--color-primary)" />}
+              />
+              <CardBody>
                 <p className="cd-elig">{course.eligibility}</p>
-              </div>
-            </div>
+              </CardBody>
+            </Card>
 
-            {/* Highlights */}
-            <div className="cd-card">
-              <div className="cd-card__head">
-                <Sparkles size={18} className="cd-card__head-icon" />
-                <h3>Program Highlights</h3>
-              </div>
-              <div className="cd-card__body">
+            <Card>
+              <CardHeader
+                title="Program Highlights"
+                subtitle="Key academic strengths and practical training components"
+                icon={<Sparkles size={17} color="var(--color-teal)" />}
+              />
+              <CardBody>
                 <div className="cd-highlights">
-                  {course.highlights.map((h, i) => (
-                    <div key={i} className="cd-highlight">
-                      <div className="cd-highlight__icon"><Zap size={14} /></div>
-                      <span>{h}</span>
+                  {course.highlights.map((highlight, idx) => (
+                    <div key={idx} className="cd-highlight">
+                      <span className="cd-highlight__icon" aria-hidden="true">
+                        <Zap size={14} />
+                      </span>
+                      <span>{highlight}</span>
                     </div>
                   ))}
                 </div>
-              </div>
-            </div>
+              </CardBody>
+            </Card>
 
-            {/* Quick Info Grid */}
-            <div className="cd-card">
-              <div className="cd-card__head">
-                <FileText size={18} className="cd-card__head-icon" />
-                <h3>Program Details</h3>
-              </div>
-              <div className="cd-card__body">
+            <Card>
+              <CardHeader
+                title="Program Specifications"
+                subtitle="Structured degree parameters and accreditation summary"
+                icon={<FileText size={17} color="var(--color-primary)" />}
+              />
+              <CardBody>
                 <div className="cd-info-grid">
                   <div className="cd-info-item">
-                    <span className="cd-info-item__label">Full Name</span>
+                    <span className="cd-info-item__label">Degree Name</span>
                     <span className="cd-info-item__value">{course.name}</span>
                   </div>
                   <div className="cd-info-item">
                     <span className="cd-info-item__label">Abbreviation</span>
-                    <span className="cd-info-item__value cd-info-item__value--gold">{course.abbreviation}</span>
+                    <span className="cd-info-item__value cd-info-item__value--accent">
+                      {course.abbreviation}
+                    </span>
                   </div>
                   <div className="cd-info-item">
                     <span className="cd-info-item__label">Duration</span>
                     <span className="cd-info-item__value">{course.duration}</span>
                   </div>
                   <div className="cd-info-item">
-                    <span className="cd-info-item__label">Total Semesters</span>
+                    <span className="cd-info-item__label">Semesters</span>
                     <span className="cd-info-item__value">{course.semesters}</span>
                   </div>
                   <div className="cd-info-item">
@@ -199,7 +249,7 @@ const CourseDetailPage: React.FC = () => {
                     <span className="cd-info-item__value">{course.totalCredits}</span>
                   </div>
                   <div className="cd-info-item">
-                    <span className="cd-info-item__label">Annual Fee</span>
+                    <span className="cd-info-item__label">Annual Tuition</span>
                     <span className="cd-info-item__value">{course.annualFee}</span>
                   </div>
                   <div className="cd-info-item">
@@ -207,151 +257,156 @@ const CourseDetailPage: React.FC = () => {
                     <span className="cd-info-item__value">{course.accreditation}</span>
                   </div>
                   <div className="cd-info-item">
-                    <span className="cd-info-item__label">Category</span>
-                    <span className="cd-info-item__value" style={{ color: category.color }}>{category.title.replace(' Courses','').replace(' Programs','')}</span>
+                    <span className="cd-info-item__label">Program Track</span>
+                    <span className="cd-info-item__value">{categoryShort}</span>
                   </div>
                 </div>
-              </div>
-            </div>
+              </CardBody>
+            </Card>
           </div>
-        )}
+        ) : null}
 
-        {/* ══════ CURRICULUM ══════ */}
-        {activeTab === 'curriculum' && (
+        {activeTab === 'curriculum' ? (
           <div className="cd-curriculum">
-            <div className="cd-card">
-              <div className="cd-card__head">
-                <BookOpen size={18} className="cd-card__head-icon" />
-                <h3>Semester-wise Subjects</h3>
-                <span className="cd-card__head-badge">{course.semesterData.reduce((a, s) => a + s.subjects.length, 0)} Subjects</span>
-              </div>
-              <div className="cd-card__body cd-card__body--flush">
-                <div className="cd-semesters">
-                  {course.semesterData.map(sem => {
-                    const isOpen = expandedSem === sem.semester;
-                    const totalCredits = sem.subjects.reduce((a, s) => a + s.credits, 0);
+            <Card>
+              <CardHeader
+                title="Semester-wise Subjects"
+                subtitle={`${totalSyllabusSubjects} core, elective, lab, and project subjects`}
+                icon={<BookOpen size={17} color="var(--color-primary)" />}
+                action={
+                  <Button variant="outline" size="sm" onClick={toggleAllSemesters}>
+                    {allExpanded ? 'Collapse All' : 'Expand All'}
+                  </Button>
+                }
+              />
+              <CardBody>
+                <div className="crs-sem-list">
+                  {course.semesterData.map((sem) => {
+                    const isOpen = expandedSems.includes(sem.semester);
+                    const totalCredits = sem.subjects.reduce((sum, s) => sum + s.credits, 0);
                     return (
-                      <div key={sem.semester} className={`cd-sem ${isOpen ? 'cd-sem--open' : ''}`}>
-                        <button className="cd-sem__head" onClick={() => setExpandedSem(isOpen ? null : sem.semester)}>
-                          <div className="cd-sem__left">
-                            {isOpen ? <FolderOpen size={16} /> : <ChevronRight size={16} />}
-                            <span className="cd-sem__num">Semester {sem.semester}</span>
+                      <div key={sem.semester} className={`crs-sem ${isOpen ? 'crs-sem--open' : ''}`}>
+                        <button
+                          type="button"
+                          className="crs-sem__head"
+                          aria-expanded={isOpen}
+                          onClick={() => toggleSemester(sem.semester)}
+                        >
+                          <div className="crs-sem__left">
+                            {isOpen ? <FolderOpen size={15} /> : <ChevronRight size={15} />}
+                            <span>Semester {sem.semester}</span>
                           </div>
-                          <div className="cd-sem__right">
-                            <span className="cd-sem__meta">{sem.subjects.length} subjects · {totalCredits} credits</span>
-                            <ChevronDown size={14} className={`cd-sem__chev ${isOpen ? 'cd-sem__chev--open' : ''}`} />
+                          <div className="crs-sem__right">
+                            <span>
+                              {sem.subjects.length} subjects · {totalCredits} credits
+                            </span>
                           </div>
                         </button>
-                        {isOpen && (
-                          <div className="cd-sem__body">
-                            <table className="cd-sub-table">
-                              <thead>
-                                <tr><th>Subject</th><th>Code</th><th>Credits</th><th>Type</th></tr>
-                              </thead>
-                              <tbody>
-                                {sem.subjects.map(sub => (
-                                  <tr key={sub.code}>
-                                    <td className="cd-sub-table__name">{TYPE_ICONS[sub.type]} {sub.name}</td>
-                                    <td><code className="cd-sub-code">{sub.code}</code></td>
-                                    <td><span className="cd-sub-credits">{sub.credits}</span></td>
-                                    <td>
-                                      <span className="cd-sub-type" style={{ color: TYPE_COLORS[sub.type], background: TYPE_COLORS[sub.type] + '12' }}>
-                                        {sub.type.charAt(0).toUpperCase() + sub.type.slice(1)}
-                                      </span>
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
+                        {isOpen ? (
+                          <div className="crs-sem__body">
+                            <SubjectCurriculumTable
+                              subjects={sem.subjects.map((sub) => ({
+                                key: sub.code,
+                                name: sub.name,
+                                code: sub.code,
+                                credits: sub.credits,
+                                type: sub.type,
+                              }))}
+                            />
                           </div>
-                        )}
+                        ) : null}
                       </div>
                     );
                   })}
-                  {course.semesters > course.semesterData.length && (
-                    <div className="cd-sem-note">
-                      <MapPin size={14} />
-                      <span>Semesters {course.semesterData.length + 1}–{course.semesters} curriculum available upon enrollment</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* ══════ FACULTY ══════ */}
-        {activeTab === 'faculty' && (
+                  {course.semesters > course.semesterData.length ? (
+                    <div className="cd-sem-note">
+                      <MapPin size={14} aria-hidden="true" />
+                      <span>
+                        Semesters {course.semesterData.length + 1}–{course.semesters} detailed syllabus is issued upon semester registration.
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              </CardBody>
+            </Card>
+          </div>
+        ) : null}
+
+        {activeTab === 'faculty' ? (
           <div className="cd-faculty-section">
-            <div className="cd-card">
-              <div className="cd-card__head">
-                <Users size={18} className="cd-card__head-icon" />
-                <h3>Department Faculty</h3>
-                <span className="cd-card__head-badge">{course.faculty.length} Members</span>
-              </div>
-              <div className="cd-card__body">
+            <Card>
+              <CardHeader
+                title="Department Faculty"
+                subtitle={`${course.faculty.length} academic leads & mentors`}
+                icon={<Users size={17} color="var(--color-primary)" />}
+              />
+              <CardBody>
                 <div className="cd-faculty-grid">
-                  {course.faculty.map((f, i) => (
-                    <div key={i} className="cd-faculty">
-                      <div className="cd-faculty__avatar">
-                        {f.name.split(' ').slice(-1)[0][0]}
+                  {course.faculty.map((member, idx) => (
+                    <div key={idx} className="cd-faculty">
+                      <div className="cd-faculty__avatar" aria-hidden="true">
+                        {member.name.split(' ').slice(-1)[0][0]}
                       </div>
                       <div className="cd-faculty__info">
-                        <h4 className="cd-faculty__name">{f.name}</h4>
-                        <span className="cd-faculty__desig">{f.designation}</span>
+                        <h4 className="cd-faculty__name">{member.name}</h4>
+                        <span className="cd-faculty__desig">{member.designation}</span>
                         <span className="cd-faculty__spec">
-                          <Target size={11} /> {f.specialization}
+                          <Target size={11} aria-hidden="true" /> {member.specialization}
                         </span>
                       </div>
                     </div>
                   ))}
                 </div>
-              </div>
-            </div>
+              </CardBody>
+            </Card>
           </div>
-        )}
+        ) : null}
 
-        {/* ══════ CAREERS ══════ */}
-        {activeTab === 'careers' && (
+        {activeTab === 'careers' ? (
           <div className="cd-careers-section">
-            <div className="cd-card">
-              <div className="cd-card__head">
-                <Briefcase size={18} className="cd-card__head-icon" />
-                <h3>Career Paths</h3>
-              </div>
-              <div className="cd-card__body">
+            <Card>
+              <CardHeader
+                title="Career Pathways & Roles"
+                subtitle="Primary graduate opportunities & industry tracks"
+                icon={<Briefcase size={17} color="var(--color-primary)" />}
+              />
+              <CardBody>
                 <div className="cd-careers-grid">
-                  {course.careerPaths.map((cp, i) => (
-                    <div key={i} className="cd-career">
-                      <div className="cd-career__rank">{String(i + 1).padStart(2, '0')}</div>
+                  {course.careerPaths.map((cp, idx) => (
+                    <div key={idx} className="cd-career">
+                      <div className="cd-career__rank">{String(idx + 1).padStart(2, '0')}</div>
                       <div className="cd-career__info">
                         <h4>{cp}</h4>
                       </div>
-                      <TrendingUp size={16} className="cd-career__arrow" />
+                      <ArrowUpRight size={15} className="cd-career__arrow" aria-hidden="true" />
                     </div>
                   ))}
                 </div>
-              </div>
-            </div>
+              </CardBody>
+            </Card>
 
-            <div className="cd-card">
-              <div className="cd-card__head">
-                <Sparkles size={18} className="cd-card__head-icon" />
-                <h3>Why Choose {course.abbreviation}?</h3>
-              </div>
-              <div className="cd-card__body">
+            <Card>
+              <CardHeader
+                title={`Why Choose ${course.abbreviation}?`}
+                subtitle="Curriculum advantages and institutional support"
+                icon={<Sparkles size={17} color="var(--color-teal)" />}
+              />
+              <CardBody>
                 <div className="cd-highlights">
-                  {course.highlights.map((h, i) => (
-                    <div key={i} className="cd-highlight">
-                      <div className="cd-highlight__icon"><CheckCircle2 size={14} /></div>
-                      <span>{h}</span>
+                  {course.highlights.map((highlight, idx) => (
+                    <div key={idx} className="cd-highlight">
+                      <span className="cd-highlight__icon" aria-hidden="true">
+                        <CheckCircle2 size={14} />
+                      </span>
+                      <span>{highlight}</span>
                     </div>
                   ))}
                 </div>
-              </div>
-            </div>
+              </CardBody>
+            </Card>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
