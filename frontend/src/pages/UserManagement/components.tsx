@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Department, RegisteredPerson, UserRole } from '../../types';
 import SuggestInput, { type SuggestOption } from '../../components/SuggestInput';
 import { getInitials, getAvatarGradient, formatDate } from './constants';
@@ -48,20 +49,51 @@ interface TableProps {
 
 const ActionMenu: React.FC<{ person: RegisteredPerson; onAction: (a: string, p: RegisteredPerson) => void }> = ({ person, onAction }) => {
   const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
   const act = (a: string) => { setOpen(false); onAction(a, person); };
+  const reposition = () => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = 208;
+    const height = 204;
+    const below = window.innerHeight - rect.bottom;
+    setPosition({
+      top: below >= height + 12 ? rect.bottom + 6 : Math.max(8, rect.top - height - 6),
+      left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+    });
+  };
+  const toggle = () => {
+    if (open) { setOpen(false); return; }
+    reposition();
+    setOpen(true);
+  };
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+    window.addEventListener('resize', reposition);
+    window.addEventListener('scroll', reposition, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('resize', reposition);
+      window.removeEventListener('scroll', reposition, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
   return (
     <div className="um-actions-cell">
-      <button className="um-actions-btn" onClick={() => setOpen(!open)}><MoreVertical size={16}/></button>
-      {open && <>
+      <button ref={buttonRef} type="button" className="um-actions-btn" aria-label={`Actions for ${person.name}`} aria-expanded={open} aria-haspopup="menu" onClick={toggle}><MoreVertical size={16}/></button>
+      {open && createPortal(<>
         <div className="um-actions-backdrop" onClick={() => setOpen(false)}/>
-        <div className="um-actions-menu">
+        <div className="um-actions-menu" role="menu" style={{ top: position.top, left: position.left }}>
           <button onClick={() => act('view')}><Eye size={14}/> View Profile</button>
           <button onClick={() => act('edit')}><Pencil size={14}/> Edit User</button>
           <button onClick={() => act('reset')}><KeyRound size={14}/> Reset Password</button>
           <button onClick={() => act('email')}><Mail size={14}/> Send Email</button>
           <button className="um-actions-menu__danger" onClick={() => act('delete')}><Trash2 size={14}/> Delete</button>
         </div>
-      </>}
+      </>, document.body)}
     </div>
   );
 };

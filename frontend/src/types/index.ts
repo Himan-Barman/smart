@@ -30,6 +30,8 @@ export interface User {
   course?: string;
   subjects?: string[];
   phone?: string;
+  bio?: string;
+  officeLocation?: string;
   createdAt: string;
 }
 

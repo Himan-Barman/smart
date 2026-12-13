@@ -43,6 +43,8 @@ model User {
   course             String?
   subjects           String?
   phone              String?
+  bio                String?
+  officeLocation     String?
   passwordHash       String
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt

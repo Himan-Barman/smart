@@ -55,6 +55,8 @@ const authUserSelect = {
   course: true,
   subjects: true,
   phone: true,
+  bio: true,
+  officeLocation: true,
   passwordHash: true,
   createdAt: true,
 } as const;
@@ -71,6 +73,8 @@ const currentUserSelect = {
   course: true,
   subjects: true,
   phone: true,
+  bio: true,
+  officeLocation: true,
   createdAt: true,
 } as const;
 

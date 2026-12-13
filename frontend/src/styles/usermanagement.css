@@ -646,16 +646,16 @@
 }
 
 .um-actions-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
+  position: fixed;
+  width: 208px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
   background: var(--surface-1);
   border: 1px solid var(--card-border);
   border-radius: 12px;
   box-shadow: var(--shadow-lg);
-  z-index: 20;
-  overflow: hidden;
-  min-width: 180px;
+  z-index: 1001;
+  overflow-y: auto;
   animation: smDropIn 0.15s ease-out;
 }
 
@@ -691,7 +691,7 @@
 .um-actions-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 19;
+  z-index: 1000;
 }
 
 /* ── Pagination ── */

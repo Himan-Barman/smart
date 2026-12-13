@@ -1,198 +1,132 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useApp, useBreadcrumbs } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
-import { Mail, Phone, Building2, Hash, BookOpen, User as UserIcon, Shield, Briefcase, Edit2, Check, LogOut } from 'lucide-react';
-import { Button, Input } from '../components/ui';
+import { BookOpen, BriefcaseBusiness, Building2, CalendarDays, Check, CheckCircle2, GraduationCap, Hash, LockKeyhole, LogOut, Mail, MapPin, Pencil, Phone, ShieldCheck, UserRound, X } from 'lucide-react';
+import { Button } from '../components/ui';
+import './ProfilePage.css';
+
+const roleNames = { admin: 'Administrator', teacher: 'Faculty member', student: 'Student' };
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'SC';
+const joinedDate = (value?: string) => value ? new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(new Date(value)) : 'Not available';
+
+const Detail: React.FC<{ icon: React.ReactNode; label: string; value?: React.ReactNode; muted?: boolean }> = ({ icon, label, value, muted }) => (
+  <div className="profile-detail">
+    <span className="profile-detail__icon" aria-hidden="true">{icon}</span>
+    <div className="profile-detail__copy"><span className="profile-detail__label">{label}</span><span className={`profile-detail__value${muted ? ' profile-detail__value--muted' : ''}`}>{value || 'Not provided'}</span></div>
+  </div>
+);
 
 const ProfilePage: React.FC = () => {
   const { setCurrentPage, departments } = useApp();
   const { currentUser, updateProfile, logoutAllDevices } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
-
-  useBreadcrumbs(
-    [
-      { label: 'Profile', onClick: () => { setIsEditing(false); setCurrentPage('profile'); } },
-      { label: isEditing ? 'Edit Details' : 'Account & Security' },
-    ],
-    [isEditing, setCurrentPage],
-  );
+  const [saving, setSaving] = useState(false);
   const [sessionActionLoading, setSessionActionLoading] = useState(false);
-  const [editData, setEditData] = useState({
-    name: currentUser?.name || '',
-    phone: currentUser?.phone || '',
-    email: currentUser?.email || ''
-  });
+  const [error, setError] = useState('');
+  const [draft, setDraft] = useState({ name: '', phone: '', bio: '', officeLocation: '' });
+
+  useBreadcrumbs([{ label: 'My profile', onClick: () => setCurrentPage('profile') }], [setCurrentPage]);
+  useEffect(() => {
+    if (currentUser && !isEditing) setDraft({ name: currentUser.name, phone: currentUser.phone || '', bio: currentUser.bio || '', officeLocation: currentUser.officeLocation || '' });
+  }, [currentUser, isEditing]);
+
+  const assignedSubjects = useMemo(() => departments.flatMap((department) => department.semesters.flatMap((semester) => semester.subjects
+    .filter((subject) => subject.facultyPersonId === currentUser?.id)
+    .map((subject) => ({ id: `${department.id}-${semester.semester}-${subject.code}`, name: subject.name, code: subject.code, department: department.code, semester: semester.semester })))), [departments, currentUser?.id]);
 
   if (!currentUser) return null;
-  const teachingSubjects = currentUser.role === 'teacher' ? departments.flatMap((department) => department.semesters.flatMap((semester) => semester.subjects.filter((subject) => subject.facultyPersonId === currentUser.id).map((subject) => `${subject.name} (${subject.code}) · ${department.code} Semester ${semester.semester}`))) : [];
+  const isStaff = currentUser.role !== 'student';
+  const roleIcon = currentUser.role === 'admin' ? <ShieldCheck size={16} /> : currentUser.role === 'teacher' ? <BriefcaseBusiness size={16} /> : <GraduationCap size={16} />;
+  const identifier = currentUser.role === 'student' ? currentUser.enrollmentNo : currentUser.role === 'teacher' ? currentUser.employeeId : undefined;
 
-  const getInitials = (name: string) => {
-    const parts = name.split(' ');
-    return parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].substring(0, 2);
-  };
-
-  const roleLabels: Record<string, string> = {
-    admin: 'Administrator',
-    teacher: 'Faculty Member',
-    student: 'Student',
-  };
-
-  const roleIcons: Record<string, React.ReactNode> = {
-    admin: <Shield size={16} />,
-    teacher: <Briefcase size={16} />,
-    student: <BookOpen size={16} />,
-  };
-
-  const handleSave = async () => {
-    await updateProfile({
-      name: editData.name,
-      phone: editData.phone,
-    });
+  const cancelEdit = () => {
+    setDraft({ name: currentUser.name, phone: currentUser.phone || '', bio: currentUser.bio || '', officeLocation: currentUser.officeLocation || '' });
+    setError('');
     setIsEditing(false);
   };
-
+  const handleSave = async () => {
+    if (!draft.name.trim()) { setError('Please enter your full name.'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      await updateProfile({ name: draft.name.trim(), phone: draft.phone.trim(), bio: draft.bio.trim(), ...(isStaff ? { officeLocation: draft.officeLocation.trim() } : {}) });
+      setIsEditing(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Profile changes could not be saved. Please try again.');
+    } finally { setSaving(false); }
+  };
   const handleLogoutAllDevices = async () => {
     setSessionActionLoading(true);
-    try {
-      await logoutAllDevices();
-    } finally {
-      setSessionActionLoading(false);
-    }
+    try { await logoutAllDevices(); } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not end your sessions. Please try again.');
+    } finally { setSessionActionLoading(false); }
   };
 
   return (
-    <div className="page">
-      <div className="page__header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h2 className="page__title">User Profile</h2>
-          <p className="page__subtitle">Manage your personal information and preferences.</p>
-        </div>
+    <div className="page profile-page">
+      <div className="page__header profile-page__header">
+        <div><span className="profile-page__eyebrow">Campus account</span><h2 className="page__title">My profile</h2><p className="page__subtitle">Your identity, academic details, and account settings in one place.</p></div>
         <div className="profile-page__actions">
-          <Button
-            variant="outline"
-            leftIcon={<LogOut size={16} />}
-            onClick={handleLogoutAllDevices}
-            loading={sessionActionLoading}
-          >
-            Logout All Devices
-          </Button>
-          <Button
-            variant={isEditing ? 'primary' : 'outline'}
-            leftIcon={isEditing ? <Check size={16} /> : <Edit2 size={16} />}
-            onClick={isEditing ? handleSave : () => setIsEditing(true)}
-          >
-            {isEditing ? 'Save Changes' : 'Edit Profile'}
-          </Button>
+          {isEditing ? <><Button variant="ghost" leftIcon={<X size={16} />} onClick={cancelEdit}>Cancel</Button><Button leftIcon={<Check size={16} />} loading={saving} onClick={handleSave}>Save changes</Button></> : <Button variant="outline" leftIcon={<Pencil size={16} />} onClick={() => setIsEditing(true)}>Edit profile</Button>}
         </div>
       </div>
+      {error && <div className="profile-page__error" role="alert">{error}</div>}
 
-      <div className="profile-layout" style={{ display: 'grid', gap: '24px', gridTemplateColumns: 'minmax(300px, 1fr) 2fr', alignItems: 'start' }}>
-        
-        {/* Left Column: Avatar & Basic Info */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-          <div className="profile-card" style={{ background: 'var(--color-surface)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--color-border)', padding: '32px 24px', textAlign: 'center', boxShadow: 'var(--shadow-sm)' }}>
-            <div className="profile-avatar-wrap" style={{ width: '108px', height: '108px', borderRadius: 'var(--radius-xl)', background: 'var(--color-primary-btn)', color: 'var(--color-text-inverse)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '36px', fontWeight: '700', margin: '0 auto 20px', boxShadow: 'var(--shadow-sm)' }}>
-              {getInitials(editData.name).toUpperCase()}
-            </div>
-            <h3 style={{ fontSize: '22px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '4px' }}>{editData.name}</h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '16px' }}>{editData.email}</p>
-            <div className="role-badge-large" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'var(--surface-2)', padding: '6px 14px', borderRadius: '20px', fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)', border: '1px solid var(--glass-border)' }}>
-              {roleIcons[currentUser.role]} {roleLabels[currentUser.role] || currentUser.role}
-            </div>
-          </div>
-
+      <section className="profile-hero" aria-label="Profile overview">
+        <div className="profile-hero__avatar" aria-hidden="true">{initials(currentUser.name)}</div>
+        <div className="profile-hero__identity">
+          <div className="profile-hero__badges"><span className="profile-hero__role">{roleIcon}{roleNames[currentUser.role]}</span><span className="profile-hero__verified"><CheckCircle2 size={14} /> Active account</span></div>
+          <h3>{currentUser.name}</h3>
+          <p>{currentUser.department || 'Campus administration'}{currentUser.role === 'student' && currentUser.course ? ` · ${currentUser.course}` : ''}</p>
         </div>
+        <div className="profile-hero__institution"><span>Academic workspace</span><strong>Techno India University</strong><small>Kolkata</small></div>
+      </section>
 
-        {/* Right Column: Detailed Info */}
-        <div className="profile-card" style={{ background: 'var(--surface-1)', borderRadius: 'var(--radius-xl)', border: '1px solid var(--glass-border)', padding: '32px', boxShadow: 'var(--shadow-card)' }}>
-          <h4 style={{ fontSize: '18px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <UserIcon size={20} className="text-accent-blue" /> Personal Details
-          </h4>
-          
-          <div className="profile-details-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-            
-            <div className="detail-group">
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Full Name</label>
-              {isEditing ? (
-                <Input
-                  type="text"
-                  value={editData.name}
-                  leftIcon={<UserIcon size={15} />}
-                  onChange={e => setEditData({ ...editData, name: e.target.value })}
-                />
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15px', color: 'var(--text-primary)', fontWeight: '500', background: 'var(--surface-2)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)' }}>
-                  <UserIcon size={16} style={{ color: 'var(--text-muted)' }} />
-                  {editData.name}
-                </div>
-              )}
+      <div className="profile-layout">
+        <aside className="profile-sidebar">
+          <section className="profile-section profile-summary">
+            <div className="profile-section__heading"><span className="profile-section__heading-icon"><UserRound size={17} /></span><div><h4>About me</h4><p>A short introduction for your profile</p></div></div>
+            {isEditing ? <><label className="profile-field__label" htmlFor="profile-bio">Introduction</label><textarea id="profile-bio" className="profile-field__input profile-field__textarea" maxLength={300} rows={5} value={draft.bio} onChange={(event) => setDraft({ ...draft, bio: event.target.value })} placeholder="Share your academic interests or role on campus."/><span className="profile-field__hint">{draft.bio.length}/300 characters</span></> : <p className={`profile-summary__text${currentUser.bio ? '' : ' profile-summary__text--empty'}`}>{currentUser.bio || 'Add a short introduction to make this profile your own.'}</p>}
+          </section>
+          <section className="profile-section profile-status">
+            <div className="profile-section__heading"><span className="profile-section__heading-icon"><ShieldCheck size={17} /></span><div><h4>Account</h4><p>Verified campus access</p></div></div>
+            <div className="profile-status__row"><span><CheckCircle2 size={16} /> Account status</span><strong>Active</strong></div>
+            <div className="profile-status__row"><span><CalendarDays size={16} /> Member since</span><strong>{joinedDate(currentUser.createdAt)}</strong></div>
+          </section>
+        </aside>
+
+        <div className="profile-main">
+          <section className="profile-section">
+            <div className="profile-section__heading"><span className="profile-section__heading-icon"><UserRound size={17} /></span><div><h4>Personal information</h4><p>How the university identifies and contacts you</p></div></div>
+            <div className="profile-detail-grid">
+              {isEditing ? <div className="profile-field"><label className="profile-field__label" htmlFor="profile-name">Full name</label><input id="profile-name" className="profile-field__input" maxLength={160} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} autoComplete="name" required /></div> : <Detail icon={<UserRound size={17}/>} label="Full name" value={currentUser.name} />}
+              <Detail icon={<Mail size={17}/>} label="Institutional email" value={currentUser.email} />
+              {isEditing ? <div className="profile-field"><label className="profile-field__label" htmlFor="profile-phone">Phone number</label><input id="profile-phone" className="profile-field__input" type="tel" maxLength={40} value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} autoComplete="tel" placeholder="Add a contact number" /></div> : <Detail icon={<Phone size={17}/>} label="Phone number" value={currentUser.phone} muted={!currentUser.phone} />}
+              {isStaff && (isEditing ? <div className="profile-field"><label className="profile-field__label" htmlFor="profile-office">Office / campus location</label><input id="profile-office" className="profile-field__input" maxLength={120} value={draft.officeLocation} onChange={(event) => setDraft({ ...draft, officeLocation: event.target.value })} placeholder="For example, Academic Block, Room 204" /></div> : <Detail icon={<MapPin size={17}/>} label="Office / campus location" value={currentUser.officeLocation} muted={!currentUser.officeLocation} />)}
             </div>
+            {isEditing && <p className="profile-section__note"><LockKeyhole size={14}/> Institutional email and academic records are managed by an administrator.</p>}
+          </section>
 
-            <div className="detail-group">
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Email Address</label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15px', color: 'var(--text-primary)', fontWeight: '500', background: 'var(--surface-2)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)' }}>
-                <Mail size={16} style={{ color: 'var(--text-muted)' }} />
-                {editData.email}
-              </div>
-              {isEditing ? <small style={{ color: 'var(--color-text-muted)' }}>Contact an administrator to change your institutional email.</small> : null}
+          <section className="profile-section">
+            <div className="profile-section__heading"><span className="profile-section__heading-icon">{roleIcon}</span><div><h4>{currentUser.role === 'admin' ? 'Campus role' : currentUser.role === 'teacher' ? 'Faculty appointment' : 'Academic record'}</h4><p>Official details maintained by your institution</p></div></div>
+            <div className="profile-detail-grid">
+              <Detail icon={roleIcon} label="Role" value={roleNames[currentUser.role]} />
+              <Detail icon={<Building2 size={17}/>} label="Department" value={currentUser.department} muted={!currentUser.department} />
+              {identifier && <Detail icon={<Hash size={17}/>} label={currentUser.role === 'student' ? 'Enrollment number' : 'Employee ID'} value={identifier} />}
+              {currentUser.role === 'student' && <><Detail icon={<BookOpen size={17}/>} label="Program" value={currentUser.course} muted={!currentUser.course} /><Detail icon={<CalendarDays size={17}/>} label="Current semester" value={currentUser.semester ? `Semester ${currentUser.semester}` : undefined} muted={!currentUser.semester} /></>}
+              {currentUser.role === 'admin' && <Detail icon={<ShieldCheck size={17}/>} label="Access level" value="Campus administration" />}
             </div>
+          </section>
 
-            <div className="detail-group">
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Department <span style={{ color: 'var(--accent-red)', fontSize: '10px', marginLeft: '4px' }}>* Locked</span></label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15px', color: 'var(--text-muted)', fontWeight: '500', background: 'var(--surface-3)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)', cursor: 'not-allowed' }}>
-                <Building2 size={16} style={{ color: 'var(--text-muted)' }} />
-                {currentUser.department || 'Not Assigned'}
-              </div>
-            </div>
+          {currentUser.role === 'teacher' && <section className="profile-section">
+            <div className="profile-section__heading"><span className="profile-section__heading-icon"><BookOpen size={17}/></span><div><h4>Assigned teaching</h4><p>Subjects linked to your faculty account</p></div></div>
+            {assignedSubjects.length ? <div className="profile-subjects">{assignedSubjects.map((subject) => <div className="profile-subject" key={subject.id}><span className="profile-subject__icon"><BookOpen size={17}/></span><div><strong>{subject.name}</strong><span>{subject.code} · {subject.department} · Semester {subject.semester}</span></div></div>)}</div> : <div className="profile-empty">No subjects have been assigned yet. Your department administrator can assign them.</div>}
+          </section>}
 
-            {currentUser.role === 'student' && (
-              <>
-                <div className="detail-group">
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Enrollment Number <span style={{ color: 'var(--accent-red)', fontSize: '10px', marginLeft: '4px' }}>* Locked</span></label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15px', color: 'var(--text-muted)', fontWeight: '500', background: 'var(--surface-3)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)', cursor: 'not-allowed' }}>
-                    <Hash size={16} style={{ color: 'var(--text-muted)' }} />
-                    {currentUser.enrollmentNo || 'N/A'}
-                  </div>
-                </div>
-                
-                <div className="detail-group">
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Course / Semester <span style={{ color: 'var(--accent-red)', fontSize: '10px', marginLeft: '4px' }}>* Locked</span></label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15px', color: 'var(--text-muted)', fontWeight: '500', background: 'var(--surface-3)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)', cursor: 'not-allowed' }}>
-                    <BookOpen size={16} style={{ color: 'var(--text-muted)' }} />
-                    {currentUser.course || 'N/A'} • Sem {currentUser.semester || 'N/A'}
-                  </div>
-                </div>
-              </>
-            )}
-
-            {currentUser.role === 'teacher' && (
-              <><div className="detail-group">
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Employee ID <span style={{ color: 'var(--accent-red)', fontSize: '10px', marginLeft: '4px' }}>* Locked</span></label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15px', color: 'var(--text-muted)', fontWeight: '500', background: 'var(--surface-3)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)', cursor: 'not-allowed' }}>
-                  <Briefcase size={16} style={{ color: 'var(--text-muted)' }} />
-                  {currentUser.employeeId || 'N/A'}
-                </div>
-              </div><div className="detail-group"><label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Assigned subjects</label><div style={{ padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)', background: 'var(--surface-2)', fontSize: '13px', lineHeight: 1.6 }}>{teachingSubjects.length ? teachingSubjects.map((subject) => <div key={subject}>{subject}</div>) : 'No subjects assigned yet'}</div></div></>
-            )}
-
-            <div className="detail-group">
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Phone Number</label>
-              {isEditing ? (
-                <Input
-                  type="tel"
-                  value={editData.phone}
-                  leftIcon={<Phone size={15} />}
-                  onChange={e => setEditData({ ...editData, phone: e.target.value })}
-                />
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15px', color: 'var(--text-primary)', fontWeight: '500', background: 'var(--surface-2)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)' }}>
-                  <Phone size={16} style={{ color: 'var(--text-muted)' }} />
-                  {editData.phone}
-                </div>
-              )}
-            </div>
-
-          </div>
+          <section className="profile-section profile-security">
+            <div className="profile-section__heading"><span className="profile-section__heading-icon"><LockKeyhole size={17}/></span><div><h4>Security</h4><p>Protect access to your academic workspace</p></div></div>
+            <div className="profile-security__action"><div><strong>Signed-in devices</strong><p>End all active sessions if you no longer recognize a device.</p></div><Button variant="outline" size="sm" leftIcon={<LogOut size={15}/>} loading={sessionActionLoading} onClick={handleLogoutAllDevices}>Log out everywhere</Button></div>
+          </section>
         </div>
       </div>
     </div>

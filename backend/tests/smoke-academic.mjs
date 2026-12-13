@@ -176,6 +176,11 @@ try {
   await call(`/attendance/session/${attendanceId}/stop`, { actor: visitingTeacher, method: 'POST', expected: 200 });
 
   await call('/profile/me', { actor: student, method: 'PATCH', body: { email: 'unverified@example.com' }, expected: 403 });
+  await call('/profile/me', { actor: student, method: 'PATCH', body: { officeLocation: 'Faculty office' }, expected: 403 });
+  const facultyProfile = (await call('/profile/me', { actor: visitingTeacher, method: 'PATCH', body: { bio: 'Teaching applied computer science.', officeLocation: 'Academic Block 2' }, expected: 200 })).data;
+  assert.equal(facultyProfile.bio, 'Teaching applied computer science.');
+  assert.equal(facultyProfile.officeLocation, 'Academic Block 2');
+  assert.equal((await call('/profile/me', { actor: visitingTeacher, expected: 200 })).data.officeLocation, 'Academic Block 2');
   await prisma.authSession.update({ where: { id: student.sessionId }, data: { revokedAt: new Date() } });
   await call('/academic/bootstrap', { actor: student, expected: 401 });
   console.log('Academic, admission, fee, and role smoke checks passed');

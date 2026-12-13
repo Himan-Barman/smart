@@ -37,7 +37,7 @@ type SerializableUser = Pick<
   | 'subjects'
   | 'phone'
   | 'createdAt'
->;
+> & Partial<Pick<User, 'bio' | 'officeLocation'>>;
 
 type SerializableRegisteredPerson = Pick<
   RegisteredPerson,
@@ -84,6 +84,8 @@ export const serializer = {
       course: user.course ?? undefined,
       subjects: toSubjectList(user.subjects),
       phone: user.phone ?? undefined,
+      bio: user.bio ?? undefined,
+      officeLocation: user.officeLocation ?? undefined,
       createdAt: mapper.date(user.createdAt),
     };
   },

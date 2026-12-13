@@ -34,7 +34,7 @@ interface AuthContextType {
   logoutAllDevices: () => Promise<{ success: boolean; revokedSessions: number }>;
   setAuthStep: (step: AuthStep) => void;
   setCurrentUser: (user: User) => void;
-  updateProfile: (updates: { name?: string; email?: string; phone?: string }) => Promise<User>;
+  updateProfile: (updates: { name?: string; email?: string; phone?: string; bio?: string; officeLocation?: string }) => Promise<User>;
 
   uploadPersons: (persons: RegisteredPerson[]) => Promise<{ count: number; errors: string[]; duplicates: string[] }>;
   addRegisteredPersonLocal: (person: RegisteredPerson) => void;
@@ -333,7 +333,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setRegisteredPersons((prev) => prev.filter((person) => person.id !== id));
   }, [isDemoSession]);
 
-  const updateProfile = useCallback(async (updates: { name?: string; email?: string; phone?: string }) => {
+  const updateProfile = useCallback(async (updates: { name?: string; email?: string; phone?: string; bio?: string; officeLocation?: string }) => {
     if (isDemoSession && currentUser) {
       const next: User = { ...currentUser, ...updates };
       setCurrentUserState(next);
