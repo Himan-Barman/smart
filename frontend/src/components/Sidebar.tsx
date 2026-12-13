@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import type { PageType, UserRole } from "../types";
 import {
   Building2,
+  Bell,
   CalendarDays,
   ClipboardCheck,
   CreditCard,
@@ -128,6 +129,12 @@ const ALL_NAV_ITEMS: NavItem[] = [
     group: "Administration",
   },
 ];
+
+const MOBILE_NOTIFICATIONS_ITEM: NavItem = {
+  id: 'notifications', label: 'Notifications', mobileLabel: 'Alerts',
+  icon: <Bell size={19} strokeWidth={1.9} />,
+  roles: ['admin', 'teacher', 'student'], group: 'Overview',
+};
 
 const GROUPS: NavItem["group"][] = [
   "Overview",
@@ -274,15 +281,15 @@ const Sidebar: React.FC = () => {
       "dashboard",
       "academics",
       "attendance",
-      "admissions",
       "admin_upload",
+      "notifications",
     ],
-    teacher: ["dashboard", "schedule", "attendance", "academics", "notices"],
-    student: ["dashboard", "schedule", "attendance", "academics", "fees"],
+    teacher: ["dashboard", "schedule", "attendance", "academics", "notifications"],
+    student: ["dashboard", "schedule", "attendance", "academics", "notifications"],
   };
 
   const mobileNavItems = mobileNavOrder[role]
-    .map((id) => navItems.find((item) => item.id === id))
+    .map((id) => id === 'notifications' ? MOBILE_NOTIFICATIONS_ITEM : navItems.find((item) => item.id === id))
     .filter((item): item is NavItem => Boolean(item));
 
   const getInitials = (name: string) => {

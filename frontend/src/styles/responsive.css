@@ -46,7 +46,7 @@ svg {
 
 .app__content {
   width: 100%;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
 }
 
 .page > *,

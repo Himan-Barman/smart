@@ -315,7 +315,7 @@ const Header: React.FC = () => {
   const parentSteps = breadcrumbItems.slice(0, -1);
 
   return (
-    <header className="header">
+    <header className={`header ${searchOpen ? 'header--search-open' : ''}`}>
       <div className="header__left">
         {isSubPage && canGoBack ? (
           <button
@@ -378,7 +378,7 @@ const Header: React.FC = () => {
             onClick={() => {
               setSearchOpen((open) => {
                 const next = !open;
-                if (next) window.setTimeout(() => searchInputRef.current?.focus(), 0);
+                if (next) window.setTimeout(() => searchInputRef.current?.focus(), 120);
                 return next;
               });
             }}
@@ -414,6 +414,11 @@ const Header: React.FC = () => {
             ) : (
               <kbd className="header__kbd" aria-hidden="true">/</kbd>
             )}
+            <button type="button" className="header__mobile-search-close" onClick={() => {
+              setSearchOpen(false);
+              setSearchQuery('');
+              searchInputRef.current?.blur();
+            }} aria-label="Close search"><X size={18} /></button>
           </div>
 
           {searchOpen ? (

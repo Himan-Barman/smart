@@ -1,4 +1,6 @@
 import React, { lazy, Suspense } from 'react';
+import Lenis from 'lenis';
+import 'lenis/dist/lenis.css';
 import ErrorBoundary from './components/ErrorBoundary';
 import { EmptyState, ErrorState, LoadingState } from './components/ui';
 import { Toaster } from 'react-hot-toast';
@@ -172,7 +174,19 @@ const AuthRouter: React.FC = () => {
   }
 };
 
-const App: React.FC = () => (
+const App: React.FC = () => {
+  React.useEffect(() => {
+    const lenis = new Lenis({
+      autoRaf: true,
+      smoothWheel: true,
+      syncTouch: false,
+      lerp: 0.12,
+      prevent: (node) => Boolean(node.closest('.sidebar, .ui-modal, .notifications-dropdown, .header__search-dropdown, [data-lenis-prevent]')),
+    });
+    return () => lenis.destroy();
+  }, []);
+
+  return (
   <AuthProvider>
     <Toaster
       position="top-right"
@@ -189,6 +203,7 @@ const App: React.FC = () => (
     />
     <ErrorBoundary><Suspense fallback={<div className="auth-page"><LoadingState /></div>}><AuthRouter /></Suspense></ErrorBoundary>
   </AuthProvider>
-);
+  );
+};
 
 export default App;
