@@ -38,6 +38,7 @@ import {
   StatusBadge,
   Textarea,
 } from '../components/ui';
+import '../styles/room-editor.css';
 
 type ViewMode = 'rooms' | 'bookings';
 type BookingStatusFilter = 'all' | Booking['status'];
@@ -765,7 +766,7 @@ const RoomBooking: React.FC = () => {
         title={editingRoom ? 'Edit Room' : 'Add Room'}
         subtitle="Configure room capacity, location, and available campus amenities"
         icon={<School size={18} />}
-        size="lg"
+        variant="sheet"
         footer={
           <>
             <Button variant="outline" onClick={() => setShowRoomForm(false)}>
@@ -779,6 +780,8 @@ const RoomBooking: React.FC = () => {
       >
         <form id="room-editor-form" onSubmit={submitRoom} className="ui-form-stack">
           {roomError ? <div className="ops-form-error">{roomError}</div> : null}
+          <div className="room-editor__intro"><span>Campus spaces</span><strong>{editingRoom ? 'Refine this room' : 'Set up a campus room'}</strong><p>Add the essentials first, then choose how this space can be used.</p></div>
+          <section className="room-editor__section"><div className="room-editor__section-head"><span>01</span><div><h4>Space identity</h4><p>Name and type help everyone find the right room.</p></div></div>
           <div className="form-row">
             <Input
               label="Room Number / Name"
@@ -792,12 +795,14 @@ const RoomBooking: React.FC = () => {
               value={roomForm.type}
               onChange={(event) => setRoomForm({ ...roomForm, type: event.target.value as Room['type'] })}
             >
-              <option value="classroom">Classroom</option>
-              <option value="lab">Laboratory</option>
-              <option value="seminar_hall">Seminar Hall</option>
-              <option value="auditorium">Auditorium</option>
+              <option value="classroom">Classroom · regular teaching</option>
+              <option value="lab">Laboratory · practical work</option>
+              <option value="seminar_hall">Seminar hall · group events</option>
+              <option value="auditorium">Auditorium · large events</option>
             </Select>
           </div>
+          </section>
+          <section className="room-editor__section"><div className="room-editor__section-head"><span>02</span><div><h4>Location & capacity</h4><p>Keep this information accurate for bookings.</p></div></div>
           <div className="form-row">
             <Input
               label="Building / Block"
@@ -825,15 +830,18 @@ const RoomBooking: React.FC = () => {
               onChange={(event) => setRoomForm({ ...roomForm, capacity: event.target.value })}
               placeholder="60"
             />
-            <label className="checkbox-group room-availability-toggle">
+            <label className="room-availability-toggle">
               <input
                 type="checkbox"
                 checked={roomForm.available}
                 onChange={(event) => setRoomForm({ ...roomForm, available: event.target.checked })}
               />
-              <span>Available for booking</span>
+              <span className="room-availability-toggle__copy"><strong>Available for booking</strong><small>{roomForm.available ? 'Faculty and admins can reserve this room' : 'New reservations are disabled'}</small></span>
+              <span className="room-availability-toggle__switch" aria-hidden="true" />
             </label>
           </div>
+          </section>
+          <section className="room-editor__section"><div className="room-editor__section-head"><span>03</span><div><h4>Facilities</h4><p>Select what is available in this room.</p></div></div>
           <div className="ui-field">
             <span className="ui-field__label">Amenities</span>
             <div className="room-amenity-picker">
@@ -854,6 +862,7 @@ const RoomBooking: React.FC = () => {
               })}
             </div>
           </div>
+          </section>
         </form>
       </Modal>
 
@@ -863,7 +872,7 @@ const RoomBooking: React.FC = () => {
         title={selectedRoom ? `Book ${selectedRoom.name}` : 'Book Room'}
         subtitle="Schedule room reservation for a class, lab, seminar, or examination"
         icon={<Calendar size={18} />}
-        size="lg"
+        variant="sheet"
         footer={
           <>
             <Button variant="outline" onClick={() => setShowBookForm(false)}>
@@ -877,6 +886,8 @@ const RoomBooking: React.FC = () => {
       >
         <form id="room-booking-form" onSubmit={submitBooking} className="ui-form-stack">
           {bookingError ? <div className="ops-form-error">{bookingError}</div> : null}
+          <div className="room-editor__intro"><span>Room reservation</span><strong>{selectedRoom?.name}</strong><p>Choose when the room is needed and who the booking is for.</p></div>
+          <section className="room-editor__section"><div className="room-editor__section-head"><span>01</span><div><h4>Reservation details</h4><p>Describe the use and select a time slot.</p></div></div>
           <Textarea
             label="Purpose"
             required
@@ -892,19 +903,7 @@ const RoomBooking: React.FC = () => {
               value={bookingForm.date}
               onChange={(event) => setBookingForm({ ...bookingForm, date: event.target.value })}
             />
-            <Select
-              label="Audience"
-              value={bookingForm.targetRole}
-              onChange={(event) =>
-                setBookingForm({ ...bookingForm, targetRole: event.target.value as BookingTargetRole })
-              }
-              disabled={isTeacher}
-            >
-              <option value="all">All users</option>
-              <option value="student">Students</option>
-              <option value="teacher">Teachers</option>
-              {isAdmin ? <option value="admin">Admins</option> : null}
-            </Select>
+            <div className="room-editor__date-note"><CalendarCheck size={18}/><span>Choose a future date and confirm that the room is free during the requested time.</span></div>
           </div>
           <div className="form-row">
             <Input
@@ -922,6 +921,19 @@ const RoomBooking: React.FC = () => {
               onChange={(event) => setBookingForm({ ...bookingForm, endTime: event.target.value })}
             />
           </div>
+          </section>
+          <section className="room-editor__section"><div className="room-editor__section-head"><span>02</span><div><h4>Booking audience</h4><p>Direct the reservation to the right campus group.</p></div></div>
+          <Select
+            label="Audience"
+            value={bookingForm.targetRole}
+            onChange={(event) => setBookingForm({ ...bookingForm, targetRole: event.target.value as BookingTargetRole })}
+            disabled={isTeacher}
+          >
+            <option value="all">All users</option>
+            <option value="student">Students</option>
+            <option value="teacher">Faculty</option>
+            {isAdmin ? <option value="admin">Administrators</option> : null}
+          </Select>
           <div className="form-row">
             {isTeacher ? (
               <Input label="Department" value={currentUser?.department ?? ''} disabled />
@@ -966,6 +978,7 @@ const RoomBooking: React.FC = () => {
               </option>
             ))}
           </Select>
+          </section>
         </form>
       </Modal>
 

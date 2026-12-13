@@ -11,6 +11,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Modal,
+  Select,
   Tabs,
 } from "../components/ui";
 import {
@@ -634,7 +635,7 @@ const SchedulePage: React.FC = () => {
         title={editingId ? "Edit class" : "Add a class"}
         subtitle="Set the course, time and teaching arrangements."
         icon={<BookOpen size={19} />}
-        size="lg"
+        variant="sheet"
         footer={
           <>
             {attemptedSave && formError && (
@@ -657,12 +658,11 @@ const SchedulePage: React.FC = () => {
           onSubmit={saveClass}
           noValidate
         >
+          <div className="timetable__form-intro"><span>Weekly class</span><strong>{editingId ? 'Update teaching arrangements' : 'Build a class in three steps'}</strong><p>Choose the cohort, set the time, then confirm the room and faculty.</p></div>
           <fieldset>
-            <legend>Course details</legend>
+            <legend><span>01</span><div>Course details<small>Choose a department, semester, and subject.</small></div></legend>
             <div className="timetable__form-grid">
-              <label className="timetable__field">
-                <span>Department</span>
-                <select
+              <Select label="Department" required
                   value={form.department}
                   onChange={(event) => {
                     const dept = departments.find(
@@ -686,11 +686,8 @@ const SchedulePage: React.FC = () => {
                       {dept.name}
                     </option>
                   ))}
-                </select>
-              </label>
-              <label className="timetable__field">
-                <span>Semester</span>
-                <select
+                </Select>
+              <Select label="Semester" required
                   value={form.semester || ""}
                   disabled={!selectedDept}
                   onChange={(event) =>
@@ -710,11 +707,8 @@ const SchedulePage: React.FC = () => {
                       Semester {semester.semester}
                     </option>
                   ))}
-                </select>
-              </label>
-              <label className="timetable__field timetable__field--wide">
-                <span>Subject</span>
-                <select
+                </Select>
+              <div className="timetable__field--wide"><Select label="Subject" required
                   value={form.courseCode}
                   disabled={!form.semester}
                   onChange={(event) => {
@@ -736,16 +730,13 @@ const SchedulePage: React.FC = () => {
                       {subject.code} — {subject.name}
                     </option>
                   ))}
-                </select>
-              </label>
+                </Select></div>
             </div>
           </fieldset>
           <fieldset>
-            <legend>Day & time</legend>
+            <legend><span>02</span><div>Day & time<small>Plan this class within teaching hours.</small></div></legend>
             <div className="timetable__form-grid">
-              <label className="timetable__field">
-                <span>Day</span>
-                <select
+              <Select label="Day"
                   value={form.day}
                   onChange={(event) =>
                     setForm({ ...form, day: event.target.value as DayOfWeek })
@@ -754,11 +745,8 @@ const SchedulePage: React.FC = () => {
                   {DAYS.map((day) => (
                     <option key={day}>{day}</option>
                   ))}
-                </select>
-              </label>
-              <label className="timetable__field">
-                <span>Class type</span>
-                <select
+                </Select>
+              <Select label="Class type"
                   value={form.type}
                   onChange={(event) =>
                     setForm({
@@ -772,8 +760,7 @@ const SchedulePage: React.FC = () => {
                       {type.label}
                     </option>
                   ))}
-                </select>
-              </label>
+                </Select>
               <label className="timetable__field">
                 <span>Start time</span>
                 <input
@@ -807,11 +794,9 @@ const SchedulePage: React.FC = () => {
             </p>
           </fieldset>
           <fieldset>
-            <legend>Room & faculty</legend>
+            <legend><span>03</span><div>Room & faculty<small>Confirm the teaching assignment and location.</small></div></legend>
             <div className="timetable__form-grid">
-              <label className="timetable__field">
-                <span>Room</span>
-                <select
+              <Select label="Room" required
                   value={form.room}
                   onChange={(event) =>
                     setForm({ ...form, room: event.target.value })
@@ -821,11 +806,8 @@ const SchedulePage: React.FC = () => {
                   {roomOptions.map((room) => (
                     <option key={room}>{room}</option>
                   ))}
-                </select>
-              </label>
-              <label className="timetable__field">
-                <span>Faculty member</span>
-                <select
+                </Select>
+              <div className="timetable__faculty-field"><Select label="Faculty member" required
                   value={form.facultyId}
                   disabled={Boolean(selectedSubject?.facultyPersonId)}
                   onChange={(event) =>
@@ -845,9 +827,9 @@ const SchedulePage: React.FC = () => {
                       {faculty.name}
                     </option>
                   ))}
-                </select>
+                </Select>
                 {selectedSubject?.facultyPersonId ? <small>Assigned in Courses · {selectedDept?.name}, semester {form.semester}</small> : null}
-              </label>
+              </div>
             </div>
           </fieldset>
         </form>

@@ -1,0 +1,30 @@
+.room-editor__intro { padding: 20px 22px; border-radius: 15px; background: linear-gradient(115deg, #183f34, #2d604b); color: #fff; }
+.room-editor__intro span { display: block; margin-bottom: 8px; color: #c2e3cf; font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+.room-editor__intro strong { display: block; font-size: 19px; line-height: 1.25; letter-spacing: -.02em; }
+.room-editor__intro p { margin: 7px 0 0; color: #deede1; font-size: 12px; line-height: 1.5; }
+.room-editor__section { display: flex; flex-direction: column; gap: 17px; min-width: 0; padding: 18px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); }
+.room-editor__section-head { display: flex; align-items: flex-start; gap: 11px; padding-bottom: 14px; border-bottom: 1px solid var(--color-divider); }
+.room-editor__section-head > span { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--color-primary-light); color: var(--color-primary); font-size: 11px; font-weight: 800; }
+.room-editor__section-head h4 { margin: 0; color: var(--color-text-primary); font-size: 14px; font-weight: 700; }
+.room-editor__section-head p { margin: 3px 0 0; color: var(--color-text-secondary); font-size: 11px; line-height: 1.4; }
+.room-editor__section .form-row { min-width: 0; }
+.room-editor__date-note { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface-subtle); color: var(--color-text-secondary); font-size: 11px; line-height: 1.45; }
+.room-editor__date-note svg { flex: none; color: var(--color-primary); }
+.room-editor__section .room-availability-toggle { display: flex; align-items: center; gap: 10px; align-self: end; width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; border: 1px solid var(--color-border-strong); border-radius: 9px; background: var(--color-surface); cursor: pointer; }
+.room-availability-toggle input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.room-availability-toggle__copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.room-availability-toggle__copy strong { color: var(--color-text-primary); font-size: 12px; }
+.room-availability-toggle__copy small { color: var(--color-text-secondary); font-size: 10px; }
+.room-availability-toggle__switch { position: relative; width: 34px; height: 20px; flex: none; border-radius: 99px; background: var(--color-border-strong); transition: background .18s; }
+.room-availability-toggle__switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0003; transition: transform .18s; }
+.room-availability-toggle input:checked ~ .room-availability-toggle__switch { background: var(--color-primary); }
+.room-availability-toggle input:checked ~ .room-availability-toggle__switch::after { transform: translateX(14px); }
+.room-availability-toggle:focus-within { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
+.room-editor__section .room-amenity-picker { gap: 8px; }
+.room-editor__section .room-amenity-picker .ops-pill { min-height: 36px; border-radius: 9px; }
+@media (max-width: 640px) {
+  .room-editor__intro { padding: 18px; }
+  .room-editor__section { padding: 16px; }
+  .room-editor__section .form-row { grid-template-columns: 1fr; }
+  .room-editor__section .room-availability-toggle { align-self: stretch; }
+}

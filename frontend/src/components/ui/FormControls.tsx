@@ -166,17 +166,20 @@ export const Select: React.FC<SelectProps> = ({
     const trigger = triggerRef.current;
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
-    const estimatedHeight = Math.min(options.length * 36 + 12, 248);
-    const spaceBelow = window.innerHeight - rect.bottom - 12;
-    const openAbove = spaceBelow < estimatedHeight && rect.top > spaceBelow;
+    const estimatedHeight = Math.min(options.length * 40 + 12, 320);
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - 12);
+    const spaceAbove = Math.max(0, rect.top - 12);
+    const openAbove = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+    const available = openAbove ? spaceAbove : spaceBelow;
+    const width = Math.min(Math.max(rect.width, 160), window.innerWidth - 16);
 
     setMenuStyle({
       position: 'fixed',
-      left: `${rect.left}px`,
-      width: `${Math.max(rect.width, 160)}px`,
+      left: `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`,
+      width: `${width}px`,
       top: openAbove ? undefined : `${rect.bottom + 6}px`,
       bottom: openAbove ? `${window.innerHeight - rect.top + 6}px` : undefined,
-      maxHeight: `${Math.min(248, Math.max(120, openAbove ? rect.top - 16 : spaceBelow))}px`,
+      maxHeight: `${Math.min(320, available)}px`,
       zIndex: 10050,
     });
   }, [options.length]);
@@ -231,6 +234,7 @@ export const Select: React.FC<SelectProps> = ({
     if (disabled) return;
     if (event.key === 'Escape' && open) {
       event.preventDefault();
+      event.stopPropagation();
       setOpen(false);
       return;
     }

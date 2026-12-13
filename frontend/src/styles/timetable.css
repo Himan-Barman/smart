@@ -459,26 +459,41 @@
 .timetable__form {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 16px;
 }
+.timetable__form-intro { padding: 20px 22px; border-radius: 15px; background: linear-gradient(115deg, #183f34, #2d604b); color: #fff; }
+.timetable__form-intro span { display: block; margin-bottom: 8px; color: #c2e3cf; font-size: 10px; font-weight: 750; letter-spacing: .13em; text-transform: uppercase; }
+.timetable__form-intro strong { display: block; font-size: 19px; line-height: 1.25; letter-spacing: -.02em; }
+.timetable__form-intro p { margin: 7px 0 0; color: #deede1; font-size: 12px; line-height: 1.5; }
 .timetable__form fieldset {
   min-width: 0;
   margin: 0;
-  padding: 0;
-  border: 0;
+  padding: 0 18px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
 }
 .timetable__form legend {
   width: 100%;
-  margin-bottom: 14px;
-  font-size: 13px;
-  font-weight: 600;
+  padding: 15px 0;
+  margin-bottom: 1px;
+  font-size: 14px;
+  font-weight: 700;
   color: var(--color-text-primary);
 }
+.timetable__form legend > span { display: inline-grid; place-items: center; vertical-align: top; width: 30px; height: 30px; margin-right: 10px; border-radius: 9px; background: var(--color-primary-light); color: var(--color-primary); font-size: 11px; font-weight: 800; }
+.timetable__form legend > div { display: inline-flex; vertical-align: top; flex-direction: column; gap: 3px; }
+.timetable__form legend small { color: var(--color-text-secondary); font-size: 11px; font-weight: 400; line-height: 1.35; }
 .timetable__form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+.timetable__form-grid > .ui-field, .timetable__form-grid > .timetable__faculty-field { min-width: 0; }
+.timetable__form-grid .ui-field__label { color: var(--color-text-secondary); font-size: 12px; font-weight: 650; }
+.timetable__form-grid .ui-dropdown__trigger, .timetable__form-grid .timetable__field input { min-height: 44px; border-radius: 9px; }
+.timetable__faculty-field { display: flex; flex-direction: column; gap: 6px; }
+.timetable__faculty-field > small { color: var(--color-text-secondary); font-size: 11px; line-height: 1.45; }
 .timetable__field--wide {
   grid-column: 1 / -1;
 }
@@ -606,6 +621,11 @@
   .timetable__form-grid {
     grid-template-columns: 1fr;
   }
+}
+@media (max-width: 640px) {
+  .timetable__form-grid { grid-template-columns: 1fr; }
+  .timetable__form fieldset { padding-inline: 16px; }
+  .timetable__form-intro { padding: 18px; }
 }
 @media (pointer: coarse) {
   .timetable__actions button {
