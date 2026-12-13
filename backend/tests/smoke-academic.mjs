@@ -138,10 +138,12 @@ try {
     await call(`/attendance/session/${firstStart.id}/stop`, { actor: visitingTeacher, method: 'POST', expected: 200 });
   }
 
+  const studentTwo = await createUser(`smoke-peer-${unique}`, 'STUDENT', cse.name, 4);
   const attendanceId = randomUUID();
   const liveQr = `SMARTCAMPUS|ATT|${attendanceId}|${Date.now()}|${randomUUID()}`;
   await prisma.attendanceSession.create({ data: { id: attendanceId, courseName: 'Data Structures', courseCode: 'CS301', faculty: visitingTeacher.id, facultyId: visitingTeacher.id, department: cse.name, semester: 4, course: cse.course, mode: 'QR', date: new Date(), startTime: '09:00', currentQR: liveQr, qrHistory: liveQr, qrExpiresAt: new Date(Date.now() + 10_000), isActive: true, room: 'A101', startedById: visitingTeacher.id } });
-  const studentTwo = await createUser(`smoke-peer-${unique}`, 'STUDENT', cse.name, 4);
+  const lateStudent = await createUser(`smoke-late-${unique}`, 'STUDENT', cse.name, 4);
+  await call(`/attendance/session/${attendanceId}/mark`, { actor: lateStudent, method: 'POST', body: { qrCode: liveQr }, expected: 403 });
   const studentBootstrap = (await call('/app/bootstrap', { actor: student, expected: 200 })).data;
   assert.equal(studentBootstrap.attendanceSession.id, attendanceId);
   assert.equal(studentBootstrap.attendanceSession.currentQR, undefined);
