@@ -10,6 +10,16 @@ import { useAuth } from '../context/AuthContext';
 import { DEMO_ENABLED } from '../config/features';
 import campusImage from '../assets/landing-campus-hero.jpg';
 import CampusMark from '../components/CampusMark';
+import ProgramInterestPicker from '../components/ProgramInterestPicker';
+
+const MAX_COUNSELLING_WORDS = 500;
+const countWords = (value: string): number => value.match(/\S+/gu)?.length ?? 0;
+const limitWords = (value: string): string => {
+  const words = [...value.matchAll(/\S+/gu)];
+  if (words.length <= MAX_COUNSELLING_WORDS) return value;
+  const last = words[MAX_COUNSELLING_WORDS - 1];
+  return value.slice(0, (last.index ?? 0) + last[0].length);
+};
 
 const steps = [
   { number: '01', title: 'Explore your program', copy: 'Review current programs and any published semester subjects.' },
@@ -63,7 +73,9 @@ export default function LandingPage() {
     let active = true;
     api.admissions.programs().then((items) => {
       if (!active) return;
-      setPrograms(items);
+      setPrograms(items.slice().sort((a, b) =>
+        a.program.localeCompare(b.program) || a.department.localeCompare(b.department),
+      ));
       setSelectedId((current) => current || items[0]?.id || '');
     }).catch(() => {
       if (active) setProgramError('Programs are temporarily unavailable. Please try again later.');
@@ -79,7 +91,8 @@ export default function LandingPage() {
       `${item.program} ${item.department} ${item.code}`.toLowerCase().includes(query),
     );
   }, [programs, search]);
-  const selectedProgram = programs.find((item) => item.id === selectedId) ?? programs[0];
+  const selectedProgram = visiblePrograms.find((item) => item.id === selectedId) ?? visiblePrograms[0];
+  const messageWordCount = countWords(counselling.question);
   const selectedSubjects = selectedProgram?.curriculum.flatMap((semester) =>
     semester.subjects.map((subject) => ({ ...subject, semester: semester.semester })),
   ) ?? [];
@@ -163,6 +176,7 @@ export default function LandingPage() {
           <div className="campus-programs__shell">
             <div className="campus-programs__list">
               <label className="campus-programs__search"><Search size={19} /><span className="sr-only">Search programs</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search programs or departments" /></label>
+              <p className="campus-programs__count">{programLoading ? 'Loading departments…' : `${visiblePrograms.length} of ${programs.length} campus departments`}</p>
               <div className="campus-programs__results" aria-live="polite">
                 {programLoading ? <p className="campus-programs__empty">Loading current programs…</p> : programError ? <p className="campus-programs__empty" role="alert">{programError}</p> : visiblePrograms.length === 0 ? <p className="campus-programs__empty">{programs.length === 0 ? 'No programs have been published yet.' : 'No programs match your search.'}</p> : visiblePrograms.map((item) => (
                   <button type="button" className={`campus-program${item.id === selectedProgram?.id ? ' campus-program--active' : ''}`} key={item.id} onClick={() => setSelectedId(item.id)} aria-pressed={item.id === selectedProgram?.id}>
@@ -202,7 +216,63 @@ export default function LandingPage() {
 
         <section className="campus-counselling" id="counselling" aria-labelledby="counselling-title">
           <div className="campus-counselling__intro"><span className="campus-eyebrow">NEED HELP DECIDING?</span><h2 id="counselling-title">Let’s talk about your next step.</h2><p>Tell the Smart Campus project team what you’re considering. Your request is saved in the administrator's review queue for follow up. For official university counselling, use the university contact details above.</p><div className="campus-counselling__points"><span><Check size={17} /> Ask about programs or the application process</span><span><Check size={17} /> Choose phone or email for follow up</span><span><Check size={17} /> Get a reference number when you submit</span></div></div>
-          <div className="campus-counselling__card">{reference ? <div className="campus-counselling__success" role="status"><span><CheckCircle2 size={31} /></span><h3>Request received</h3><p>Save this reference number for any follow up. A Smart Campus administrator can review your question.</p><strong>{reference}</strong><button type="button" className="campus-inline-link" onClick={() => { setReference(''); setCounselling({ name: '', email: '', phone: '', departmentId: '', question: '', preferredContact: 'phone' }); }}>Send another request <ArrowRight size={16} /></button></div> : <form onSubmit={submitCounselling}><div className="campus-counselling__form-title"><span><Mail size={21} /></span><div><h3>Request counselling</h3><p>Fields marked * are required.</p></div></div>{counsellingError && <div className="campus-counselling__error" role="alert">{counsellingError}</div>}<div className="campus-counselling__fields"><label>Full name *<input required minLength={2} maxLength={160} autoComplete="name" value={counselling.name} onChange={(event) => setCounselling({ ...counselling, name: event.target.value })} placeholder="Your full name" /></label><label>Email address *<input required type="email" autoComplete="email" maxLength={254} value={counselling.email} onChange={(event) => setCounselling({ ...counselling, email: event.target.value })} placeholder="you@example.com" /></label><label>Phone number *<input required type="tel" autoComplete="tel" value={counselling.phone} onChange={(event) => setCounselling({ ...counselling, phone: event.target.value })} placeholder="Your contact number" /></label><label>Program of interest<select value={counselling.departmentId} onChange={(event) => setCounselling({ ...counselling, departmentId: event.target.value })}><option value="">I'm still exploring</option>{programs.map((item) => <option key={item.id} value={item.id}>{item.program} · {item.department}</option>)}</select></label><label className="campus-counselling__wide">Your question<textarea rows={3} maxLength={1200} value={counselling.question} onChange={(event) => setCounselling({ ...counselling, question: event.target.value })} placeholder="What would you like to know?" /></label></div><fieldset><legend>Preferred way to contact you</legend><label><input type="radio" name="preferredContact" value="phone" checked={counselling.preferredContact === 'phone'} onChange={() => setCounselling({ ...counselling, preferredContact: 'phone' })} /> Phone</label><label><input type="radio" name="preferredContact" value="email" checked={counselling.preferredContact === 'email'} onChange={() => setCounselling({ ...counselling, preferredContact: 'email' })} /> Email</label></fieldset><p className="campus-counselling__privacy">We use these details for project follow up. For official counselling, contact the university directly.</p><button type="submit" className="campus-button campus-button--large" disabled={sending}>{sending ? 'Sending request…' : 'Send request'} <Send size={16} /></button></form>}</div>
+          <div className="campus-counselling__card">
+            {reference ? (
+              <div className="campus-counselling__success" role="status">
+                <span><CheckCircle2 size={31} /></span>
+                <h3>Request received</h3>
+                <p>Save this reference number for any follow up. A Smart Campus administrator can review your question.</p>
+                <strong>{reference}</strong>
+                <button type="button" className="campus-inline-link" onClick={() => {
+                  setReference('');
+                  setCounselling({ name: '', email: '', phone: '', departmentId: '', question: '', preferredContact: 'phone' });
+                }}>Send another request <ArrowRight size={16} /></button>
+              </div>
+            ) : (
+              <form onSubmit={submitCounselling}>
+                <div className="campus-counselling__form-title">
+                  <span><Mail size={21} /></span>
+                  <div><h3>Request counselling</h3><p>Fields marked * are required.</p></div>
+                </div>
+                {counsellingError && <div className="campus-counselling__error" role="alert">{counsellingError}</div>}
+                <div className="campus-counselling__fields">
+                  <label>Full name *
+                    <input required minLength={2} maxLength={160} autoComplete="name" value={counselling.name}
+                      onChange={(event) => setCounselling({ ...counselling, name: event.target.value })} placeholder="Your full name" />
+                  </label>
+                  <label>Email address *
+                    <input required type="email" autoComplete="email" maxLength={254} value={counselling.email}
+                      onChange={(event) => setCounselling({ ...counselling, email: event.target.value })} placeholder="you@example.com" />
+                  </label>
+                  <label>Phone number *
+                    <input required type="tel" autoComplete="tel" value={counselling.phone}
+                      onChange={(event) => setCounselling({ ...counselling, phone: event.target.value })} placeholder="Your contact number" />
+                  </label>
+                  <ProgramInterestPicker programs={programs} loading={programLoading} value={counselling.departmentId}
+                    onChange={(departmentId) => setCounselling((current) => ({ ...current, departmentId }))} />
+                  <label className="campus-counselling__wide">
+                    <span className="campus-counselling__question-head"><span>Your message</span>
+                      <span id="counselling-word-count" className={`campus-counselling__word-count${messageWordCount >= 450 ? ' campus-counselling__word-count--near' : ''}`}>{messageWordCount} / 500 words</span>
+                    </span>
+                    <textarea rows={4} aria-describedby="counselling-word-count" value={counselling.question}
+                      onChange={(event) => setCounselling({ ...counselling, question: limitWords(event.target.value) })}
+                      placeholder="Tell us what you would like to know" />
+                  </label>
+                </div>
+                <fieldset>
+                  <legend>Preferred way to contact you</legend>
+                  <label><input type="radio" name="preferredContact" value="phone" checked={counselling.preferredContact === 'phone'}
+                    onChange={() => setCounselling({ ...counselling, preferredContact: 'phone' })} /> Phone</label>
+                  <label><input type="radio" name="preferredContact" value="email" checked={counselling.preferredContact === 'email'}
+                    onChange={() => setCounselling({ ...counselling, preferredContact: 'email' })} /> Email</label>
+                </fieldset>
+                <p className="campus-counselling__privacy">We use these details for project follow up. For official counselling, contact the university directly.</p>
+                <button type="submit" className="campus-button campus-button--large" disabled={sending}>
+                  {sending ? 'Sending request...' : 'Send request'} <Send size={16} />
+                </button>
+              </form>
+            )}
+          </div>
         </section>
 
         <section className="campus-faq" id="faq" aria-labelledby="faq-title"><div className="campus-faq__heading"><span className="campus-eyebrow">GOOD TO KNOW</span><h2 id="faq-title">Questions before you begin?</h2><p>Here are the essentials for prospective applicants.</p></div><div className="campus-faq__items">{faqs.map((item) => <details key={item.question}><summary>{item.question}<ChevronDown size={18} /></summary><p>{item.answer}</p></details>)}</div></section>

@@ -47,11 +47,11 @@ const departmentSemesterSchema = z.object({
 });
 
 const departmentSchema = z.object({
-  name: z.string().min(1),
-  code: z.string().min(1),
-  course: z.string().min(1),
+  name: z.string().trim().min(1),
+  code: z.string().trim().min(1),
+  course: z.string().trim().min(1),
   totalSemesters: z.number().int().min(1).max(16),
-  hod: z.string().min(1),
+  hod: z.string().trim().min(1),
   semesters: z.array(departmentSemesterSchema).optional(),
 });
 

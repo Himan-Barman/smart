@@ -261,6 +261,7 @@ const DepartmentEditorModal: React.FC<{
             value={form.course}
             onChange={(event) => setForm({ ...form, course: event.target.value })}
             placeholder="e.g. B.Tech CSE"
+            hint="This program will appear on the public landing page and admission forms."
           />
           <Input
             label="Head of Department"

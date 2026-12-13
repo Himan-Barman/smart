@@ -110,7 +110,8 @@
 .campus-programs__search { display: flex; align-items: center; gap: 10px; height: 47px; padding: 0 15px; border: 1px solid #dce5db; border-radius: 10px; background: #fff; color: #64776a; }
 .campus-programs__search:focus-within { outline: 2px solid var(--landing-green); outline-offset: 2px; }
 .campus-programs__search input { width: 100%; height: 100%; border: 0; outline: none; background: none; color: var(--landing-ink); font-size: 13px; }
-.campus-programs__results { display: grid; gap: 8px; max-height: 390px; overflow-y: auto; margin-top: 17px; }
+.campus-programs__count { margin: 15px 2px 0; color: #708477; font-size: 11px; font-weight: 650; }
+.campus-programs__results { display: grid; gap: 8px; max-height: 390px; overflow-y: auto; margin-top: 8px; }
 .campus-programs__empty { padding: 25px 5px; font-size: 13px; line-height: 1.6; }
 .campus-program { display: flex; align-items: center; gap: 14px; width: 100%; min-width: 0; padding: 15px; border: 1px solid transparent; border-radius: 12px; background: transparent; text-align: left; color: var(--landing-green); }
 .campus-program:hover { background: #f3f7f2; }
@@ -185,6 +186,34 @@
 .campus-counselling__fields textarea { resize: vertical; min-height: 92px; }
 .campus-counselling__fields input:focus, .campus-counselling__fields select:focus, .campus-counselling__fields textarea:focus { border-color: var(--landing-green); box-shadow: 0 0 0 3px #214e421c; }
 .campus-counselling__wide { grid-column: 1 / -1; }
+.campus-program-picker { position: relative; min-width: 0; }
+.campus-program-picker__label { display: block; margin-bottom: 7px; color: #30473a; font-size: 12px; font-weight: 700; }
+.campus-program-picker__trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #d4e0d5; border-radius: 9px; background: #fcfdfb; color: #21392d; text-align: left; }
+.campus-program-picker__trigger:hover, .campus-program-picker__trigger--open { border-color: #8fb69a; background: #fff; }
+.campus-program-picker__trigger:focus-visible { outline: 2px solid var(--landing-green); outline-offset: 2px; }
+.campus-program-picker__trigger > span { display: grid; min-width: 0; gap: 1px; }
+.campus-program-picker__trigger strong { overflow: hidden; font-size: 13px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.campus-program-picker__trigger small { overflow: hidden; color: #718378; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.campus-program-picker__trigger svg { flex: none; color: #50705b; transition: transform .2s; }
+.campus-program-picker__trigger--open svg { transform: rotate(180deg); }
+.campus-program-picker__popup { position: absolute; top: calc(100% + 8px); right: 0; z-index: 50; width: min(380px, calc(100vw - 48px)); padding: 8px; border: 1px solid #d6e3d7; border-radius: 13px; background: #fff; box-shadow: 0 17px 38px #142f2250; }
+.campus-program-picker__search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #dbe5dc; border-radius: 8px; background: #f8faf7; color: #587364; }
+.campus-program-picker__search:focus-within { border-color: #9dbfa5; box-shadow: 0 0 0 2px #214e4217; }
+.campus-program-picker__search input { width: 100%; height: 40px; min-height: 0; padding: 0; border: 0; outline: 0; background: transparent; box-shadow: none; color: #243d2e; font-size: 12px; }
+.campus-program-picker__search input:focus { border: 0; box-shadow: none; }
+.campus-program-picker__list { display: grid; gap: 2px; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; padding: 7px 0 2px; }
+.campus-program-picker__option { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 51px; padding: 7px 9px; border: 0; border-radius: 8px; background: #fff; color: #263e30; text-align: left; }
+.campus-program-picker__option:hover, .campus-program-picker__option--highlighted { background: #eef5ed; }
+.campus-program-picker__option[aria-selected="true"] { background: #e6f0e6; }
+.campus-program-picker__option-icon { display: grid; place-items: center; width: 33px; height: 33px; flex: none; border: 1px solid #dce8dc; border-radius: 8px; background: #fff; color: #37654a; }
+.campus-program-picker__option > span:nth-child(2) { display: grid; min-width: 0; flex: 1; }
+.campus-program-picker__option strong { overflow: hidden; font-size: 12px; font-weight: 670; text-overflow: ellipsis; white-space: nowrap; }
+.campus-program-picker__option small { overflow: hidden; color: #6c8071; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.campus-program-picker__check { flex: none; color: #34694a; }
+.campus-program-picker__foot { margin: 4px 6px 1px; padding-top: 7px; border-top: 1px solid #e9efea; color: #75867a; font-size: 10px; }
+.campus-counselling__question-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.campus-counselling__word-count { color: #718378; font-size: 11px; font-weight: 600; }
+.campus-counselling__word-count--near { color: #9b5e2d; }
 .campus-counselling fieldset { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 19px; border: 0; }
 .campus-counselling legend { margin-bottom: 8px; color: #30473a; font-size: 12px; font-weight: 700; }
 .campus-counselling fieldset label { display: inline-flex; align-items: center; gap: 7px; color: #465d4e; font-size: 12px; }

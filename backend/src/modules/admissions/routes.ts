@@ -28,6 +28,7 @@ const mapCounsellingRequest = (item: CounsellingRequest) => ({
 });
 
 admissionRouter.get('/programs', asyncHandler(async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
   const programs = await prisma.department.findMany({
     select: {
       id: true, name: true, code: true, course: true, totalSemesters: true,
@@ -77,7 +78,10 @@ const counsellingSchema = z.object({
   email: z.email().max(254).transform((value) => value.trim().toLowerCase()),
   phone: z.string().trim().regex(/^\+?[0-9][0-9\s-]{7,18}$/, 'Enter a valid contact number'),
   departmentId: z.string().trim().optional(),
-  question: z.string().trim().max(1200).optional(),
+  question: z.string().trim().max(20000).refine(
+    (value) => (value.match(/\S+/gu)?.length ?? 0) <= 500,
+    'Use 500 words or fewer',
+  ).optional(),
   preferredContact: z.enum(['phone', 'email']),
 });
 

@@ -59,16 +59,24 @@ try {
   assert.equal((await call('/academic/bootstrap', { actor: student, expected: 200 })).data.marks[0].grade, 'A+');
   assert.equal((await call('/academic/bootstrap', { actor: outsider, expected: 200 })).data.marks.length, 0);
 
+  const manualDepartmentInput = { name: `Humanities ${unique}`, code: `HU${unique}`, course: `B.A. Humanities ${unique}`, totalSemesters: 8, hod: 'Smoke Faculty' };
+  await call('/departments', { actor: student, method: 'POST', body: manualDepartmentInput, expected: 403 });
+  const createdDepartments = (await call('/departments', { actor: admin, method: 'POST', body: manualDepartmentInput, expected: 201 })).data;
+  const manuallyAdded = createdDepartments.find((department) => department.code === manualDepartmentInput.code.toUpperCase());
+  assert(manuallyAdded);
   const programs = (await call('/admissions/programs', { expected: 200 })).data;
   const publicProgram = programs.find((program) => program.id === cse.id);
   assert(publicProgram);
   assert.equal(publicProgram.curriculum[0].subjects[0].name, 'Data Structures');
+  assert(programs.some((program) => program.id === ece.id));
+  assert(programs.some((program) => program.id === manuallyAdded.id && program.program === manualDepartmentInput.course));
   const application = (await call('/admissions/apply', { method: 'POST', body: { applicantName: 'Smoke Applicant', email: `applicant-${unique}@example.com`, phone: '9876543210', departmentId: cse.id, entranceScore: 81, boardPercent: 79, category: 'Unspecified' }, expected: 201 })).data;
   assert(application.applicationNo);
   await call('/admissions', { actor: student, expected: 403 });
   assert((await call('/admissions', { actor: admin, expected: 200 })).data.some((item) => item.applicationNo === application.applicationNo));
   const counselling = (await call('/admissions/counselling', { method: 'POST', body: { name: 'Smoke Enquirer', email: `enquirer-${unique}@example.com`, phone: '9876543210', departmentId: cse.id, question: 'Could you explain the application process?', preferredContact: 'email' }, expected: 201 })).data;
   assert(counselling.reference);
+  await call('/admissions/counselling', { method: 'POST', body: { name: 'Smoke Enquirer', email: `over-limit-${unique}@example.com`, phone: '9876543210', question: 'word '.repeat(501), preferredContact: 'email' }, expected: 400 });
   await call('/admissions/counselling', { actor: student, expected: 403 });
   const counsellingQueue = (await call('/admissions/counselling', { actor: admin, expected: 200 })).data;
   const counsellingItem = counsellingQueue.find((item) => item.reference === counselling.reference);
