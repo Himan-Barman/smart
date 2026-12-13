@@ -146,11 +146,17 @@ const AppLayout: React.FC = () => {
 };
 
 const AuthRouter: React.FC = () => {
-  const { authStep } = useAuth();
+  const { authStep, retrySessionRestore, setAuthStep } = useAuth();
 
   switch (authStep) {
     case 'loading':
       return <div className="auth-page" aria-busy="true" aria-label="Loading Smart Campus" />;
+    case 'restore_error':
+      return <div className="auth-page" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, minHeight: '100dvh', padding: 24 }}>
+        <ErrorState title="Connection interrupted" description="Your session could not be checked right now. Reconnect and try again."
+          onRetry={() => void retrySessionRestore()} />
+        <button type="button" className="campus-inline-link" onClick={() => setAuthStep('login')}>Sign in instead</button>
+      </div>;
     case 'landing':
       return <LandingPage />;
     case 'apply':

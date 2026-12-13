@@ -6,6 +6,7 @@ import type {
   AuthStep,
 } from '../types';
 import { api, tokenStore } from '../api';
+import { ApiError } from '../api/core';
 import { DEMO_REGISTERED_PERSONS, DEMO_USERS } from '../data/umsInstitutionalData';
 
 import { DEMO_ENABLED } from '../config/features';
@@ -40,6 +41,7 @@ interface AuthContextType {
   updateRegisteredPersonLocal: (id: string, updates: Partial<RegisteredPerson>) => void;
   removeRegisteredPerson: (id: string) => Promise<void>;
   refreshAdminData: () => Promise<void>;
+  retrySessionRestore: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -121,6 +123,29 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     await loadAdminData();
   }, [currentUser, isDemoSession, loadAdminData]);
 
+  const retrySessionRestore = useCallback(async () => {
+    setAuthStep('loading');
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const { user } = await api.auth.refresh();
+        setIsDemoSession(false);
+        setCurrentUserState(user);
+        setAuthStep('authenticated');
+        if (user.role === 'admin') void loadAdminData();
+        return;
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          tokenStore.clear();
+          setCurrentUserState(null);
+          setAuthStep(window.location.hash.startsWith('#/apply') ? 'apply' : 'landing');
+          return;
+        }
+        if (attempt < 2) await new Promise((resolve) => window.setTimeout(resolve, 450 * (attempt + 1)));
+      }
+    }
+    setAuthStep('restore_error');
+  }, [loadAdminData]);
+
   useEffect(() => {
     const init = async () => {
       try {
@@ -133,24 +158,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         // ignore storage errors
       }
 
-      try {
-        await api.auth.refresh();
-        const me = await api.auth.me();
-        setIsDemoSession(false);
-        setCurrentUserState(me.user);
-        setAuthStep('authenticated');
-
-        if (me.user.role === 'admin') {
-          await loadAdminData();
-        }
-      } catch {
-        tokenStore.clear();
-        setAuthStep(window.location.hash.startsWith('#/apply') ? 'apply' : 'landing');
-      }
+      await retrySessionRestore();
     };
 
     void init();
-  }, [activateDemoSession, loadAdminData]);
+  }, [activateDemoSession, retrySessionRestore]);
 
   const login = useCallback(async (email: string, password: string) => {
     const normalized = email.trim().toLowerCase();
@@ -365,6 +377,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         updateRegisteredPersonLocal,
         removeRegisteredPerson,
         refreshAdminData,
+        retrySessionRestore,
       }}
     >
       {children}

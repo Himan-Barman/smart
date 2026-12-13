@@ -27,6 +27,16 @@ type RequestOptions = {
   retryOnUnauthorized?: boolean;
 };
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 const parseResponse = async <T>(response: Response): Promise<T> => {
   if (!response.ok) {
     let message = 'Request failed';
@@ -36,7 +46,7 @@ const parseResponse = async <T>(response: Response): Promise<T> => {
     } catch {
       // ignore json parsing failures for non-json error responses
     }
-    throw new Error(message);
+    throw new ApiError(message, response.status);
   }
 
   if (response.status === 204) {

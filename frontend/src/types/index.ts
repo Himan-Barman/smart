@@ -33,7 +33,7 @@ export interface User {
   createdAt: string;
 }
 
-export type AuthStep = 'loading' | 'landing' | 'apply' | 'login' | 'signup' | 'otp' | 'password' | 'authenticated';
+export type AuthStep = 'loading' | 'restore_error' | 'landing' | 'apply' | 'login' | 'signup' | 'otp' | 'password' | 'authenticated';
 
 export interface Notice {
   id: string;
