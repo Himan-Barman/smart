@@ -59,7 +59,7 @@ try {
   assert.equal((await call('/academic/bootstrap', { actor: student, expected: 200 })).data.marks[0].grade, 'A+');
   assert.equal((await call('/academic/bootstrap', { actor: outsider, expected: 200 })).data.marks.length, 0);
 
-  const manualDepartmentInput = { name: `Humanities ${unique}`, code: `HU${unique}`, course: `B.A. Humanities ${unique}`, totalSemesters: 8, hod: 'Smoke Faculty' };
+  const manualDepartmentInput = { name: `Humanities ${unique}`, code: `HU${unique}`, course: `B.A. Humanities ${unique}`, overview: 'A broad study of the humanities.', eligibility: 'Check the current university admission criteria.', totalSemesters: 8, hod: 'Smoke Faculty' };
   await call('/departments', { actor: student, method: 'POST', body: manualDepartmentInput, expected: 403 });
   const createdDepartments = (await call('/departments', { actor: admin, method: 'POST', body: manualDepartmentInput, expected: 201 })).data;
   const manuallyAdded = createdDepartments.find((department) => department.code === manualDepartmentInput.code.toUpperCase());
@@ -69,7 +69,11 @@ try {
   assert(publicProgram);
   assert.equal(publicProgram.curriculum[0].subjects[0].name, 'Data Structures');
   assert(programs.some((program) => program.id === ece.id));
-  assert(programs.some((program) => program.id === manuallyAdded.id && program.program === manualDepartmentInput.course));
+  assert(programs.some((program) => program.id === manuallyAdded.id && program.program === manualDepartmentInput.course && program.overview === manualDepartmentInput.overview && program.eligibility === manualDepartmentInput.eligibility));
+  await call(`/departments/${manuallyAdded.id}`, { actor: admin, method: 'PATCH', body: { overview: 'Updated public overview.', eligibility: '' }, expected: 200 });
+  const revisedProgram = (await call('/admissions/programs', { expected: 200 })).data.find((program) => program.id === manuallyAdded.id);
+  assert.equal(revisedProgram.overview, 'Updated public overview.');
+  assert.equal(revisedProgram.eligibility, '');
   const application = (await call('/admissions/apply', { method: 'POST', body: { applicantName: 'Smoke Applicant', email: `applicant-${unique}@example.com`, phone: '9876543210', departmentId: cse.id, entranceScore: 81, boardPercent: 79, category: 'Unspecified' }, expected: 201 })).data;
   assert(application.applicationNo);
   await call('/admissions', { actor: student, expected: 403 });

@@ -1,0 +1,2 @@
+ALTER TABLE "Department" ADD COLUMN "overview" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "Department" ADD COLUMN "eligibility" TEXT NOT NULL DEFAULT '';

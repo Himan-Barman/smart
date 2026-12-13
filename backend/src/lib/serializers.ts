@@ -298,6 +298,8 @@ export const serializer = {
       name: department.name,
       code: department.code,
       course: department.course,
+      overview: department.overview,
+      eligibility: department.eligibility,
       totalSemesters: department.totalSemesters,
       hod: department.hod,
       semesters: department.semesters

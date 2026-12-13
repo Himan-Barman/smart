@@ -240,6 +240,8 @@ export interface Department {
   name: string;
   code: string;           // e.g. "CSE", "ECE"
   course: string;         // e.g. "B.Tech CSE"
+  overview?: string;
+  eligibility?: string;
   totalSemesters: number;
   hod: string;
   semesters: DepartmentSemester[];

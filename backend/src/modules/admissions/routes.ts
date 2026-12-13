@@ -31,7 +31,7 @@ admissionRouter.get('/programs', asyncHandler(async (_req, res) => {
   res.set('Cache-Control', 'no-store');
   const programs = await prisma.department.findMany({
     select: {
-      id: true, name: true, code: true, course: true, totalSemesters: true,
+      id: true, name: true, code: true, course: true, overview: true, eligibility: true, totalSemesters: true,
       semesters: {
         select: { semester: true, subjects: { select: { name: true, code: true, credits: true, type: true }, orderBy: { name: 'asc' } } },
         orderBy: { semester: 'asc' },
@@ -41,6 +41,7 @@ admissionRouter.get('/programs', asyncHandler(async (_req, res) => {
   });
   res.json(programs.filter((item) => item.course.trim()).map((item) => ({
     id: item.id, department: item.name, program: item.course, code: item.code,
+    overview: item.overview, eligibility: item.eligibility,
     totalSemesters: item.totalSemesters, curriculum: item.semesters,
   })));
 }));

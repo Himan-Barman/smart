@@ -3,6 +3,7 @@ import type { AdmissionApplication } from '../types';
 
 export type AdmissionProgram = {
   id: string; department: string; program: string; code: string; totalSemesters: number;
+  overview: string; eligibility: string;
   curriculum: { semester: number; subjects: { name: string; code: string; credits: number; type: string }[] }[];
 };
 export type CounsellingRequest = {

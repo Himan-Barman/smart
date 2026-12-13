@@ -125,6 +125,9 @@
 .campus-programs__department { margin-top: 6px; font-size: 14px; }
 .campus-programs__facts { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 26px; }
 .campus-programs__facts span { display: inline-flex; align-items: center; gap: 7px; padding: 9px 11px; border: 1px solid #dbe6dc; border-radius: 8px; background: #f6faf5; color: #3c5847; font-size: 12px; font-weight: 630; }
+.campus-programs__profile { margin-top: 22px; }
+.campus-programs__profile h4 { color: #254734; font-size: 14px; }
+.campus-programs__profile p { margin-top: 7px; color: #526b59; font-size: 13px; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
 .campus-programs__curriculum { min-height: 148px; margin-top: 27px; padding-top: 23px; border-top: 1px solid var(--landing-line); }
 .campus-programs__curriculum h4 { font-size: 15px; }
 .campus-programs__curriculum p { margin-top: 8px; font-size: 13px; line-height: 1.65; }
@@ -183,7 +186,7 @@
 .campus-counselling__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 17px 14px; }
 .campus-counselling__fields label { display: grid; gap: 7px; min-width: 0; color: #30473a; font-size: 12px; font-weight: 700; }
 .campus-counselling__fields input, .campus-counselling__fields select, .campus-counselling__fields textarea { width: 100%; min-height: 44px; padding: 11px 12px; border: 1px solid #d4e0d5; border-radius: 9px; background: #fcfdfb; color: #21392d; font-size: 13px; font-weight: 450; outline: none; }
-.campus-counselling__fields textarea { resize: vertical; min-height: 92px; }
+.campus-counselling__fields textarea { height: 108px; min-height: 108px; max-height: 108px; resize: none; overflow-y: auto; }
 .campus-counselling__fields input:focus, .campus-counselling__fields select:focus, .campus-counselling__fields textarea:focus { border-color: var(--landing-green); box-shadow: 0 0 0 3px #214e421c; }
 .campus-counselling__wide { grid-column: 1 / -1; }
 .campus-program-picker { position: relative; min-width: 0; }

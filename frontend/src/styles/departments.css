@@ -640,14 +640,23 @@
 .crs-editor-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 18px 14px;
 }
+.crs-editor-grid > .ui-field:first-child,
+.crs-editor-grid > .ui-field:nth-child(3) { grid-column: 1 / -1; }
 
 .crs-editor-section {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+.crs-editor-section--public { padding: 22px; border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-surface-subtle); }
+.crs-editor-section__hint { margin: 0 0 5px; color: var(--color-text-secondary); font-size: 12.5px; line-height: 1.55; }
+.crs-editor-textarea { display: grid; gap: 7px; min-width: 0; }
+.crs-editor-textarea > span { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 650; color: var(--color-text-primary); }
+.crs-editor-textarea small { font-size: 11px; font-weight: 500; color: var(--color-text-muted); }
+.crs-editor-textarea textarea { width: 100%; min-height: 92px; max-height: 160px; padding: 12px 13px; resize: vertical; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); color: var(--color-text-primary); font: inherit; font-size: 13px; line-height: 1.55; }
+.crs-editor-textarea textarea:focus { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 
 .crs-editor-section__head {
   display: flex;

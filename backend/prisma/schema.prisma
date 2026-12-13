@@ -486,6 +486,8 @@ model Department {
   name           String
   code           String   @unique
   course         String
+  overview       String   @default("")
+  eligibility    String   @default("")
   totalSemesters Int
   hod            String
   createdAt      DateTime @default(now())

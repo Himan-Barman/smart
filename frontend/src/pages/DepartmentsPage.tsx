@@ -10,13 +10,11 @@ import {
   Eye,
   FolderOpen,
   GraduationCap,
-  Hash,
   Layers,
   Pencil,
   Plus,
   Shield,
   Trash2,
-  Users,
 } from 'lucide-react';
 import { useApp, useBreadcrumbs, type NavTrailStep } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
@@ -61,6 +59,8 @@ const emptyForm = (): DepartmentForm => ({
   name: '',
   code: '',
   course: '',
+  overview: '',
+  eligibility: '',
   totalSemesters: 8,
   hod: '',
   semesters: makeSemesters(8),
@@ -70,6 +70,8 @@ const formFromDepartment = (department: Department): DepartmentForm => ({
   name: department.name,
   code: department.code,
   course: department.course,
+  overview: department.overview ?? '',
+  eligibility: department.eligibility ?? '',
   totalSemesters: department.totalSemesters,
   hod: department.hod,
   semesters: makeSemesters(
@@ -88,6 +90,8 @@ const formToPayload = (form: DepartmentForm): DepartmentPayload => ({
   name: form.name.trim(),
   code: form.code.trim().toUpperCase(),
   course: form.course.trim(),
+  overview: form.overview?.trim() ?? '',
+  eligibility: form.eligibility?.trim() ?? '',
   totalSemesters: form.totalSemesters,
   hod: form.hod.trim(),
   semesters: form.semesters.map((semester) => ({
@@ -109,7 +113,7 @@ const totalCredits = (department: Department): number =>
     0,
   );
 
-const DepartmentEditorModal: React.FC<{
+const DepartmentEditorSheet: React.FC<{
   open: boolean;
   mode: 'add' | 'edit';
   initialDepartment?: Department;
@@ -212,11 +216,11 @@ const DepartmentEditorModal: React.FC<{
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => { if (!saving) onClose(); }}
+      variant="sheet"
       title={mode === 'edit' ? 'Edit Department & Curriculum' : 'Add Academic Department'}
-      subtitle={`${subjectCount} subjects configured across ${form.totalSemesters} semesters`}
+      subtitle="Manage the academic record and its public program profile."
       icon={<Building2 size={18} />}
-      size="xl"
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>
@@ -236,12 +240,11 @@ const DepartmentEditorModal: React.FC<{
       ) : null}
 
       <div className="crs-editor-section">
-        <span className="crs-editor-section__label">Department Details</span>
+        <div className="crs-editor-section__head"><span className="crs-editor-section__label">Academic details</span><span className="crs-count-tag">Required</span></div>
         <div className="crs-editor-grid">
           <Input
             label="Department Name"
             required
-            leftIcon={<Building2 size={14} />}
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
             placeholder="e.g. Computer Science & Engineering"
@@ -249,7 +252,6 @@ const DepartmentEditorModal: React.FC<{
           <Input
             label="Department Code"
             required
-            leftIcon={<Hash size={14} />}
             value={form.code}
             onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })}
             placeholder="e.g. CSE"
@@ -257,16 +259,14 @@ const DepartmentEditorModal: React.FC<{
           <Input
             label="Degree / Program"
             required
-            leftIcon={<GraduationCap size={14} />}
             value={form.course}
             onChange={(event) => setForm({ ...form, course: event.target.value })}
             placeholder="e.g. B.Tech CSE"
-            hint="This program will appear on the public landing page and admission forms."
+            hint="Shown on the landing page, counselling form, and admission form."
           />
           <Input
             label="Head of Department"
             required
-            leftIcon={<Users size={14} />}
             value={form.hod}
             onChange={(event) => setForm({ ...form, hod: event.target.value })}
             placeholder="e.g. Dr. Arvind Mehta"
@@ -276,11 +276,23 @@ const DepartmentEditorModal: React.FC<{
             type="number"
             min={1}
             max={16}
-            leftIcon={<Layers size={14} />}
             value={form.totalSemesters}
             onChange={(event) => updateTotalSemesters(Number(event.target.value))}
           />
         </div>
+      </div>
+
+      <div className="crs-editor-section crs-editor-section--public">
+        <div className="crs-editor-section__head"><span className="crs-editor-section__label">Public program profile</span><span className="crs-count-tag">Landing page</span></div>
+        <p className="crs-editor-section__hint">Write concise, verified information for prospective students. These details appear in the program explorer.</p>
+        <label className="crs-editor-textarea"><span>Program overview <small>Optional · {form.overview?.length ?? 0}/600</small></span>
+          <textarea value={form.overview ?? ''} maxLength={600} rows={3} placeholder="What does this program cover and who is it for?"
+            onChange={(event) => setForm({ ...form, overview: event.target.value })} />
+        </label>
+        <label className="crs-editor-textarea"><span>Entry requirements <small>Optional · {form.eligibility?.length ?? 0}/500</small></span>
+          <textarea value={form.eligibility ?? ''} maxLength={500} rows={3} placeholder="Summarize verified admission requirements, or leave blank."
+            onChange={(event) => setForm({ ...form, eligibility: event.target.value })} />
+        </label>
       </div>
 
       <div className="crs-editor-section">
@@ -991,7 +1003,7 @@ const DepartmentsPage: React.FC = () => {
       />
 
       {showEditor ? (
-        <DepartmentEditorModal
+        <DepartmentEditorSheet
           open={Boolean(showEditor)}
           mode={showEditor.mode}
           initialDepartment={showEditor.department}

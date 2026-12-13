@@ -11,6 +11,7 @@ export const Modal: React.FC<{
   subtitle?: string;
   icon?: React.ReactNode;
   size?: "sm" | "md" | "lg" | "xl";
+  variant?: "modal" | "sheet";
   footer?: React.ReactNode;
   children: React.ReactNode;
 }> = ({
@@ -20,6 +21,7 @@ export const Modal: React.FC<{
   subtitle,
   icon,
   size = "md",
+  variant = "modal",
   footer,
   children,
 }) => {
@@ -28,9 +30,9 @@ export const Modal: React.FC<{
   if (!open) return null;
 
   return createPortal(
-    <div className="ui-modal-overlay" onClick={onClose}>
+    <div className={`ui-modal-overlay${variant === "sheet" ? " ui-modal-overlay--sheet" : ""}`} onClick={onClose}>
       <div
-        className={`ui-modal ${size !== "md" ? `ui-modal--${size}` : ""}`}
+        className={`ui-modal ${variant === "sheet" ? "ui-modal--sheet" : size !== "md" ? `ui-modal--${size}` : ""}`}
         ref={dialogRef as React.RefObject<HTMLDivElement>}
         tabIndex={-1}
         role="dialog"

@@ -1038,6 +1038,34 @@ button.ui-stat-card:hover .ui-stat-card__arrow {
   max-width: 920px;
 }
 
+@keyframes uiSheetIn {
+  from { transform: translateX(24px); opacity: .82; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+.ui-modal-overlay--sheet {
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+  background: rgba(15, 31, 24, .42);
+}
+
+.ui-modal--sheet {
+  width: min(100%, 690px);
+  max-width: none;
+  max-height: none;
+  height: 100dvh;
+  border: 0;
+  border-left: 1px solid var(--color-border);
+  border-radius: 0;
+  box-shadow: -18px 0 55px rgba(18, 37, 28, .16);
+  animation: uiSheetIn 220ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.ui-modal--sheet .ui-modal__head { padding: 22px 30px; }
+.ui-modal--sheet .ui-modal__body { flex: 1; padding: 26px 30px 32px; overscroll-behavior: contain; }
+.ui-modal--sheet .ui-modal__foot { padding: 16px 30px max(16px, env(safe-area-inset-bottom)); }
+
 .ui-modal__head {
   display: flex;
   align-items: center;
@@ -1252,6 +1280,17 @@ button.ui-stat-card:hover .ui-stat-card__arrow {
   .ui-modal {
     max-height: calc(100dvh - 16px);
   }
+  .ui-modal-overlay--sheet { align-items: stretch; padding: 0; }
+  .ui-modal--sheet { height: 100dvh; max-height: 100dvh; }
+  .ui-modal--sheet .ui-modal__head { padding: 18px 20px; }
+  .ui-modal--sheet .ui-modal__body { padding: 20px; }
+  .ui-modal--sheet .ui-modal__foot { padding: 14px 20px max(14px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 420px) {
+  .ui-modal--sheet .ui-modal__foot .ui-btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-modal--sheet { animation: none; }
 }
 /* Shared confirmation surface for destructive and consequential actions. */
 .ui-confirm-overlay { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(22, 36, 30, .46); backdrop-filter: blur(5px); animation: uiFadeIn 160ms ease; }
