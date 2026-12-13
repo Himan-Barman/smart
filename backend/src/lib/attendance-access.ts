@@ -4,6 +4,48 @@ import { mapper } from './mappers.js';
 import { prisma } from './prisma.js';
 
 export const QR_TTL_MS = 10_000;
+export const QR_INTERVAL_OPTIONS = [10, 15, 20, 30] as const;
+
+export const attendanceSessionScheduledEnd = async (
+  session: Pick<AttendanceSession, 'scheduleId' | 'date'>,
+): Promise<Date | null> => {
+  if (!session.scheduleId) return null;
+  const schedule = await prisma.scheduleSlot.findUnique({ where: { id: session.scheduleId }, select: { endTime: true } });
+  if (!schedule) return null;
+  const match = /^(\d{1,2}):(\d{2})/.exec(schedule.endTime);
+  if (!match) return null;
+  const endMinutes = Number(match[1]) * 60 + Number(match[2]);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(session.date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const endAt = Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day),
+    Math.floor(endMinutes / 60), endMinutes % 60) - 330 * 60_000;
+  return new Date(endAt);
+};
+
+export const attendanceSessionScheduledEndPassed = async (
+  session: Pick<AttendanceSession, 'scheduleId' | 'date'>,
+): Promise<boolean> => {
+  const endAt = await attendanceSessionScheduledEnd(session);
+  return endAt !== null && Date.now() >= endAt.getTime();
+};
+
+export const closeEndedAttendanceSessions = async (): Promise<void> => {
+  const sessions = await prisma.attendanceSession.findMany({
+    where: { isActive: true, scheduleId: { not: null } },
+    select: { id: true, scheduleId: true, date: true, createdAt: true },
+  });
+  for (const session of sessions) {
+    const end = await attendanceSessionScheduledEnd(session);
+    if (!end || end.getTime() > Date.now()) continue;
+    const endedAt = new Date(Math.max(end.getTime(), session.createdAt.getTime()));
+    await prisma.attendanceSession.updateMany({
+      where: { id: session.id, isActive: true },
+      data: { isActive: false, endedAt, duration: Math.max(0, Math.round((endedAt.getTime() - session.createdAt.getTime()) / 60_000)) },
+    });
+  }
+};
 
 export const attendanceUserSelect = {
   id: true,

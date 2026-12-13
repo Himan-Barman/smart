@@ -18,6 +18,7 @@ const session = {
   startTime: '09:30',
   duration: 0,
   currentQR: 'live-secret',
+  qrIntervalSeconds: 20,
   qrHistory: '["old-secret","live-secret"]',
   isActive: true,
 } as AttendanceSession;
@@ -45,6 +46,7 @@ test('students receive neither QR secrets nor classmates records', () => {
   assert.equal(result.attendees.length, 1);
   assert.equal(result.attendees[0].studentId, 'student-1');
   assert.equal('qrCode' in result.attendees[0], false);
+  assert.equal(result.qrIntervalSeconds, 20);
 });
 
 test('assigned faculty sees the live QR without scan history', () => {

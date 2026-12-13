@@ -4,6 +4,8 @@ import type { AttendanceSession, RegisteredPerson, ScheduleSlot, User } from '@p
 import { z } from 'zod';
 import {
   QR_TTL_MS,
+  QR_INTERVAL_OPTIONS,
+  attendanceSessionScheduledEndPassed,
   findActiveAttendanceSessionForUser,
   findAttendanceSessionsForUser,
   getAttendanceUser,
@@ -46,9 +48,9 @@ const serializeForViewer = async (
 };
 
 const nowTime = (): string =>
-  new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  new Date().toLocaleTimeString('en-IN', { timeZone: CAMPUS_TIME_ZONE, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
-const nextQrExpiry = (): Date => new Date(Date.now() + QR_TTL_MS);
+const nextQrExpiry = (seconds = QR_TTL_MS / 1000): Date => new Date(Date.now() + seconds * 1000);
 
 const parseTimeToMinutes = (time?: string | null): number | null => {
   const match = /^(\d{1,2}):(\d{2})/.exec(time ?? '');
@@ -128,13 +130,13 @@ const qrCodesForSession = (session: Pick<AttendanceSession, 'currentQR' | 'qrHis
 ].filter(Boolean);
 
 const qrIsValidForSession = (
-  session: Pick<AttendanceSession, 'currentQR' | 'qrHistory' | 'qrExpiresAt'>,
+  session: Pick<AttendanceSession, 'currentQR' | 'qrHistory' | 'qrExpiresAt' | 'qrIntervalSeconds'>,
   scannedQr: string,
 ): boolean => {
   if (!qrCodesForSession(session).includes(scannedQr)) return false;
 
   const issuedAt = qrIssuedAt(scannedQr);
-  if (issuedAt) return Date.now() <= issuedAt + QR_TTL_MS + QR_GRACE_MS;
+  if (issuedAt) return Date.now() <= issuedAt + session.qrIntervalSeconds * 1000 + QR_GRACE_MS;
   if (!session.qrExpiresAt) return scannedQr === session.currentQR;
 
   return Date.now() <= session.qrExpiresAt.getTime() + QR_GRACE_MS;
@@ -149,6 +151,7 @@ const sessionMode = (value?: string): 'qr' | 'manual' | 'hybrid' => {
 const startSchema = z.object({
   scheduleId: z.string().optional(),
   mode: z.enum(['qr', 'manual', 'hybrid']).default('qr'),
+  qrIntervalSeconds: z.number().int().refine((value) => QR_INTERVAL_OPTIONS.includes(value as typeof QR_INTERVAL_OPTIONS[number]), 'Choose a supported QR refresh interval.').default(10),
   courseName: z.string().min(1).optional(),
   courseCode: z.string().min(1).optional(),
   faculty: z.string().min(1).optional(),
@@ -301,7 +304,7 @@ const rotateAttendanceQr = async (id: string) => {
       data: {
         currentQR: qr,
         qrHistory: appendQrHistory(existing.qrHistory, qr),
-        qrExpiresAt: nextQrExpiry(),
+        qrExpiresAt: nextQrExpiry(existing.qrIntervalSeconds),
       },
     });
   }
@@ -378,7 +381,7 @@ const getRosterForScope = async (scope: Pick<AttendanceScope, 'department' | 'se
   ) => {
     if (!departmentsMatch(departments, student.department, scope.department)) return;
     const id = studentRecordId(student);
-    const key = normalizeDepartmentKey(id || student.email);
+    const key = normalizeDepartmentKey(student.email || id);
     const existing = roster.get(key);
     if (existing?.hasAccount && !hasAccount) return;
 
@@ -494,6 +497,11 @@ attendanceRouter.post(
     const user = await getCurrentAttendanceUser(req.auth!.userId);
     const mode = sessionMode(payload.mode);
     const scope = await resolveStartScope(payload, user);
+    const roster = await getRosterForScope(scope);
+    const recipients = await prisma.user.findMany({
+      where: { role: 'STUDENT', email: { in: roster.filter((student) => student.hasAccount).map((student) => student.email) } },
+      select: { id: true },
+    });
 
     const sessionId = randomUUID();
     const seedQr = randomQr(sessionId);
@@ -533,7 +541,8 @@ attendanceRouter.post(
           startTime: nowTime(),
           currentQR: seedQr,
           qrHistory: seedQr,
-          qrExpiresAt: mode === 'manual' ? null : nextQrExpiry(),
+          qrExpiresAt: mode === 'manual' ? null : nextQrExpiry(payload.qrIntervalSeconds),
+          qrIntervalSeconds: payload.qrIntervalSeconds,
           isActive: true,
           scheduleId: scope.scheduleId,
           room: scope.room,
@@ -541,6 +550,14 @@ attendanceRouter.post(
         },
         include: { attendees: true },
       });
+      if (mode !== 'manual' && recipients.length > 0) {
+        await tx.notification.createMany({ data: recipients.map((recipient) => ({
+          userId: recipient.id,
+          title: 'Attendance is open',
+          desc: `${scope.courseName} is taking attendance now. Scan the classroom QR before the scheduled class ends.`,
+          type: 'INFO',
+        })) });
+      }
       return { session, created: true };
     });
 
@@ -562,6 +579,12 @@ attendanceRouter.post(
 
     if (!existing) throw new HttpError(404, 'Attendance session not found');
     if (!await sessionCanBeManagedBy(user, existing)) throw new HttpError(403, 'You cannot stop this session.');
+
+    const normalized = await autoStopSessionIfScheduledEndPassed(existing) as AttendanceSessionWithRecords;
+    if (!normalized.isActive) {
+      res.json(await serializeForViewer(req, normalized, normalized.attendees));
+      return;
+    }
 
     const session = await prisma.attendanceSession.update({
       where: { id },
@@ -620,6 +643,9 @@ attendanceRouter.post(
     const autoStopped = await autoStopSessionIfScheduledEndPassed(session) as AttendanceSessionWithRecords;
     if (!autoStopped.isActive) throw new HttpError(400, 'This attendance session has ended.');
     if (!await studentMatchesSession(user, session)) throw new HttpError(403, 'This attendance session is not for your department and semester.');
+    if (req.auth!.sessionCreatedAt.getTime() > session.createdAt.getTime()) {
+      throw new HttpError(403, 'You must be signed in before attendance opens for this class. Please contact your faculty.');
+    }
     if (session.mode === 'MANUAL') throw new HttpError(400, 'This session is manual attendance only.');
     if (!qrIsValidForSession(autoStopped, payload.qrCode)) throw new HttpError(400, 'QR code expired or invalid. Scan the latest QR.');
 
@@ -687,10 +713,16 @@ attendanceRouter.post(
     const session = await prisma.attendanceSession.findUnique({ where: { id } });
     if (!session) throw new HttpError(404, 'Attendance session not found');
     if (!await sessionCanBeManagedBy(user, session)) throw new HttpError(403, 'You cannot mark this session.');
-    if (!session.isActive) throw new HttpError(400, 'Attendance session is not active.');
+    if (session.isActive && await attendanceSessionScheduledEndPassed(session)) {
+      await autoStopSessionIfScheduledEndPassed(session);
+      session.isActive = false;
+    }
     if (!session.scheduleId) throw new HttpError(400, 'Manual attendance must be linked to a scheduled class.');
-    if (!['MANUAL', 'HYBRID'].includes(session.mode.toUpperCase())) {
-      throw new HttpError(400, 'This session is not open for manual attendance.');
+    if (session.isActive && !['MANUAL', 'HYBRID'].includes(session.mode.toUpperCase())) {
+      throw new HttpError(400, 'End the QR session before adding manual attendance.');
+    }
+    if (!session.isActive && payload.records.some((record) => !record.present)) {
+      throw new HttpError(400, 'After a session ends, faculty can only add students as present.');
     }
 
     const schedule = await prisma.scheduleSlot.findUnique({ where: { id: session.scheduleId } });
@@ -701,6 +733,12 @@ attendanceRouter.post(
 
     for (const record of payload.records) {
       const { rosterStudent, userId } = await findRosterStudent(session, record.studentId);
+      if (!session.isActive) {
+        const existingRecord = await prisma.attendanceRecord.findUnique({
+          where: { sessionId_studentId: { sessionId: id, studentId: rosterStudent.id } },
+        });
+        if (existingRecord?.status === 'PRESENT') continue;
+      }
       const status = record.present ? 'PRESENT' : 'ABSENT';
       await prisma.attendanceRecord.upsert({
         where: {
@@ -710,7 +748,7 @@ attendanceRouter.post(
           },
         },
         update: {
-          studentName: record.studentName ?? rosterStudent.name,
+          studentName: rosterStudent.name,
           timestamp: nowTime(),
           qrCode: null,
           verified: true,
@@ -724,7 +762,7 @@ attendanceRouter.post(
         create: {
           sessionId: id,
           studentId: rosterStudent.id,
-          studentName: record.studentName ?? rosterStudent.name,
+          studentName: rosterStudent.name,
           timestamp: nowTime(),
           qrCode: null,
           verified: true,

@@ -12,6 +12,7 @@ import { prisma } from '../../lib/prisma.js';
 import { serializer } from '../../lib/serializers.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { loginRateLimiter, refreshRateLimiter, signupRateLimiter } from '../../middleware/rate-limit.js';
+import { attendanceSessionScheduledEndPassed, findActiveAttendanceSessionForUser } from '../../lib/attendance-access.js';
 import { sendOtpEmail } from '../../lib/email.js';
 import { institutionalEmailSchema } from '../../lib/institutional-email.js';
 
@@ -246,6 +247,13 @@ authRouter.post(
     const validPassword = await verifyPassword(payload.password, user.passwordHash);
     if (!validPassword) {
       throw new HttpError(401, 'Incorrect password. Please try again.');
+    }
+
+    if (user.role === 'STUDENT') {
+      const activeClass = await findActiveAttendanceSessionForUser(user.id, 'student');
+      if (activeClass && activeClass.mode !== 'MANUAL' && !await attendanceSessionScheduledEndPassed(activeClass)) {
+        throw new HttpError(403, 'Attendance is already open for your class. New sign-ins are paused until this class ends. Contact your faculty if you need help.');
+      }
     }
 
     const accessToken = await createSession(user, req, res);

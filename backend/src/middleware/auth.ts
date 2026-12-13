@@ -14,6 +14,7 @@ declare global {
         department: string;
         email: string;
         role: Role;
+        sessionCreatedAt: Date;
       };
     }
   }
@@ -57,6 +58,7 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
       department: session.user.department,
       email: session.user.email,
       role,
+      sessionCreatedAt: session.createdAt,
     };
     next();
   } catch (error) {

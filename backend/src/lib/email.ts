@@ -2,148 +2,50 @@ import { Resend } from 'resend';
 import { env } from '../config/env.js';
 import { HttpError } from './errors.js';
 
-const resend = process.env.RESEND_API_KEY
-  ? new Resend(process.env.RESEND_API_KEY)
-  : null;
+const resend = env.RESEND_API_KEY ? new Resend(env.RESEND_API_KEY) : null;
+const fromEmail = env.EMAIL_FROM || 'Smart Campus <no-reply@smartcampuss.online>';
+const campusUrl = 'https://smartcampuss.online';
 
-const FROM_EMAIL = process.env.EMAIL_FROM || 'Smart Campus <no-reply@smartcampuss.online>';
+const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[character] || character);
 
-/**
- * Builds a premium branded HTML email for OTP delivery.
- */
-function buildOtpEmailHtml(code: string, name: string): string {
-  const digits = code.split('');
-  const digitCells = digits
-    .map(
-      (d) =>
-        `<td style="width:44px;height:52px;text-align:center;vertical-align:middle;font-size:26px;font-weight:800;color:#6C5DD3;font-family:'Courier New',monospace;background:#f3f0ff;border:2px solid #e0d9ff;border-radius:10px;letter-spacing:0;">${d}</td>`,
-    )
-    .join('<td style="width:6px;"></td>');
+export const buildOtpEmail = (code: string, name: string): { html: string; text: string } => {
+  const displayName = name.replace(/\s+/g, ' ').trim().slice(0, 80) || 'student';
+  const safeName = escapeHtml(displayName);
+  const safeCode = escapeHtml(code);
+  const year = new Date().getFullYear();
+  const text = `Smart Campus UMS | Techno India University, Kolkata\n\nHello ${displayName},\n\nYour account verification code is ${code}. Enter it on the Smart Campus verification page to continue. This code expires in 10 minutes.\n\nIf you did not request this code, you can safely ignore this email. Do not share the code with anyone. University staff will never ask you to disclose it.\n\nOpen Smart Campus: ${campusUrl}\n\nSmart Campus UMS\nTechno India University, Kolkata\nThis is an automated email. Please do not reply.`;
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light">
-  <meta name="supported-color-schemes" content="light">
-  <title>Smart Campus Verification</title>
-  <!--[if mso]>
-  <style>table,td{font-family:Arial,sans-serif!important;}</style>
-  <![endif]-->
-</head>
-<body style="margin:0;padding:0;background:#eef0f6;font-family:'Segoe UI','Helvetica Neue',Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
-  <!-- Preheader (hidden in inbox preview) -->
-  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">
-    Your Smart Campus verification code is ${code} — valid for 10 minutes.
-  </div>
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>Your Smart Campus verification code</title></head>
+<body style="margin:0;padding:0;background:#f3f5f2;color:#21342e;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Verify your Smart Campus account with a one-time code, valid for 10 minutes.</div>
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;background:#f3f5f2;"><tr><td align="center" style="padding:36px 14px;">
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:separate;max-width:560px;background:#ffffff;border:1px solid #dbe4dd;border-radius:16px;overflow:hidden;">
+<tr><td style="background:#163c32;padding:26px 32px;color:#ffffff;">
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr><td style="vertical-align:middle;width:44px;"><div style="width:38px;height:38px;border:1px solid #a9c9b8;border-radius:10px;text-align:center;line-height:38px;font-family:Georgia,serif;font-weight:bold;font-size:22px;color:#e6f4eb;">S</div></td><td style="vertical-align:middle;"><div style="font-size:18px;font-weight:700;line-height:1.25;">Smart Campus UMS</div><div style="font-size:11px;color:#c4ded0;letter-spacing:.04em;padding-top:3px;">TECHNO INDIA UNIVERSITY · KOLKATA</div></td></tr></table>
+</td></tr>
+<tr><td style="padding:34px 32px 24px;">
+<div style="font-size:11px;font-weight:700;letter-spacing:.12em;color:#39715c;text-transform:uppercase;margin-bottom:12px;">Account verification</div>
+<h1 style="margin:0 0 18px;font-size:27px;line-height:1.2;font-weight:700;color:#172e26;">Confirm your email address</h1>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#344a40;">Hello ${safeName},</p>
+<p style="margin:0 0 24px;font-size:15px;line-height:1.65;color:#344a40;">Use the one-time code below on the Smart Campus verification page to continue setting up your account.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:separate;background:#edf5ef;border:1px solid #c9dfce;border-radius:12px;"><tr><td align="center" style="padding:22px 12px;">
+<div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#4c6d59;margin-bottom:10px;">Your verification code</div>
+<div style="font-family:'Courier New',Courier,monospace;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:.25em;color:#173e32;">${safeCode}</div>
+</td></tr></table>
+<p style="margin:14px 0 24px;font-size:13px;line-height:1.55;color:#596b60;text-align:center;">This code expires in <strong>10 minutes</strong>.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate;"><tr><td bgcolor="#214c3d" style="border-radius:8px;"><a href="${campusUrl}" style="display:inline-block;padding:12px 20px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;">Open Smart Campus</a></td></tr></table>
+<div style="height:1px;background:#e5ebe5;margin:28px 0 22px;"></div>
+<h2 style="margin:0 0 7px;font-size:14px;color:#213d30;">Keep your account secure</h2>
+<p style="margin:0;font-size:13px;line-height:1.6;color:#596b60;">If you did not request this code, you can ignore this email. Never share your code with anyone. University staff will never ask for it.</p>
+</td></tr>
+<tr><td style="padding:20px 32px;background:#f8faf8;border-top:1px solid #e5ebe5;"><p style="margin:0 0 5px;font-size:12px;font-weight:700;color:#395748;">Smart Campus UMS</p><p style="margin:0 0 10px;font-size:12px;color:#66786c;">Techno India University, Kolkata</p><p style="margin:0;font-size:11px;line-height:1.5;color:#78897c;">© ${year} Smart Campus. This is an automated message. Please do not reply.</p></td></tr>
+</table></td></tr></table></body></html>`;
+  return { html, text };
+};
 
-  <!-- Outer wrapper -->
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef0f6;">
-    <tr>
-      <td align="center" style="padding:40px 16px;">
-
-        <!-- Card -->
-        <table role="presentation" width="460" cellpadding="0" cellspacing="0" style="max-width:460px;width:100%;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 8px 40px rgba(108,93,211,0.10),0 2px 8px rgba(0,0,0,0.04);">
-
-          <!-- ━━━ Gradient Header ━━━ -->
-          <tr>
-            <td style="background:linear-gradient(135deg,#6C5DD3 0%,#9B8AFF 55%,#9BC6FA 100%);padding:36px 32px 28px;text-align:center;">
-              <!-- Logo mark -->
-              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 14px;">
-                <tr>
-                  <td style="width:52px;height:52px;background:rgba(255,255,255,0.18);border-radius:14px;text-align:center;vertical-align:middle;border:1px solid rgba(255,255,255,0.12);">
-                    <span style="font-size:26px;line-height:52px;">🎓</span>
-                  </td>
-                </tr>
-              </table>
-              <h1 style="color:#ffffff;font-size:24px;margin:0 0 4px;font-weight:800;letter-spacing:-0.5px;">Smart Campus</h1>
-              <p style="color:rgba(255,255,255,0.80);font-size:13px;margin:0;font-weight:500;letter-spacing:0.5px;">IDENTITY VERIFICATION</p>
-            </td>
-          </tr>
-
-          <!-- ━━━ Body ━━━ -->
-          <tr>
-            <td style="padding:32px 32px 8px;">
-              <p style="color:#1f2937;font-size:16px;margin:0 0 6px;font-weight:700;">
-                Hello, ${name} 👋
-              </p>
-              <p style="color:#6b7280;font-size:14px;line-height:1.7;margin:0 0 28px;">
-                We received a request to verify your identity. Enter the code below in the Smart Campus app to continue your registration.
-              </p>
-
-              <!-- OTP Digits -->
-              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 24px;">
-                <tr>
-                  ${digitCells}
-                </tr>
-              </table>
-
-              <!-- Timer badge -->
-              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 28px;">
-                <tr>
-                  <td style="background:#fef3c7;border:1px solid #fde68a;border-radius:20px;padding:6px 16px;">
-                    <span style="font-size:12px;font-weight:700;color:#92400e;">⏱ Expires in 10 minutes</span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- ━━━ Divider ━━━ -->
-          <tr>
-            <td style="padding:0 32px;">
-              <div style="border-top:1px solid #f3f4f6;"></div>
-            </td>
-          </tr>
-
-          <!-- ━━━ Security Notice ━━━ -->
-          <tr>
-            <td style="padding:20px 32px 28px;">
-              <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
-                <tr>
-                  <td style="width:36px;vertical-align:top;padding-right:12px;">
-                    <div style="width:32px;height:32px;background:#ecfdf5;border-radius:8px;text-align:center;line-height:32px;">
-                      <span style="font-size:16px;">🔒</span>
-                    </div>
-                  </td>
-                  <td style="vertical-align:top;">
-                    <p style="color:#374151;font-size:12px;font-weight:700;margin:0 0 2px;">Security Notice</p>
-                    <p style="color:#9ca3af;font-size:11px;line-height:1.6;margin:0;">
-                      If you didn't request this code, please ignore this email. Never share your OTP with anyone — Smart Campus staff will never ask for it.
-                    </p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- ━━━ Footer ━━━ -->
-          <tr>
-            <td style="background:#f9fafb;padding:18px 32px;text-align:center;border-top:1px solid #f3f4f6;">
-              <p style="color:#9ca3af;font-size:11px;margin:0 0 4px;font-weight:600;">
-                © ${new Date().getFullYear()} Smart Campus · Techno India Education
-              </p>
-              <p style="color:#c4c8d0;font-size:10px;margin:0;">
-                This is an automated message — please do not reply to this email.
-              </p>
-            </td>
-          </tr>
-
-        </table>
-        <!-- /Card -->
-
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-}
-
-/**
- * Sends an OTP verification email using Resend.
- * In development without an API key, it logs the OTP to console instead.
- */
 export async function sendOtpEmail(to: string, code: string, name: string): Promise<void> {
   if (!resend) {
     if (env.NODE_ENV === 'production') {
@@ -153,13 +55,14 @@ export async function sendOtpEmail(to: string, code: string, name: string): Prom
     return;
   }
 
+  const content = buildOtpEmail(code, name);
   const { error } = await resend.emails.send({
-    from: FROM_EMAIL,
+    from: fromEmail,
     to,
-    subject: `${code} — Your Smart Campus Verification Code`,
-    html: buildOtpEmailHtml(code, name),
+    subject: 'Verify your Smart Campus account',
+    html: content.html,
+    text: content.text,
   });
-
   if (error) {
     console.error('[Email] Failed to send OTP:', error);
     throw new HttpError(503, 'Verification email could not be sent. Please try again shortly.');

@@ -411,6 +411,7 @@ model AttendanceSession {
   currentQR   String
   qrHistory   String
   qrExpiresAt DateTime?
+  qrIntervalSeconds Int @default(10)
   isActive    Boolean  @default(true)
   scheduleId  String?
   room        String?

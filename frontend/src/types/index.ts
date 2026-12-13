@@ -143,6 +143,7 @@ export interface AttendanceSession {
   duration: number;
   currentQR?: string;
   qrExpiresAt?: string;
+  qrIntervalSeconds?: number;
   qrHistory?: string[];
   attendees: AttendanceRecord[];
   isActive: boolean;
@@ -190,6 +191,7 @@ export interface AttendanceRosterStudent {
 export interface AttendanceStartPayload {
   scheduleId?: string;
   mode?: 'qr' | 'manual' | 'hybrid';
+  qrIntervalSeconds?: number;
   courseName?: string;
   courseCode?: string;
   faculty?: string;

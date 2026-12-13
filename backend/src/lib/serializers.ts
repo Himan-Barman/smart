@@ -233,6 +233,7 @@ export const serializer = {
       duration: session.duration,
       ...(viewer.role === 'student' ? {} : { currentQR: session.currentQR }),
       qrExpiresAt: session.qrExpiresAt?.toISOString() ?? undefined,
+      qrIntervalSeconds: session.qrIntervalSeconds,
       attendees: visibleAttendees.map((attendee) => ({
         id: attendee.id,
         sessionId: attendee.sessionId,

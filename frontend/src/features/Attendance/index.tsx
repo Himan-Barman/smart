@@ -31,8 +31,7 @@ import { Button, Modal, SearchInput, Select, ErrorState } from '../../components
 import './Attendance.css';
 
 const DAYS: DayOfWeek[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const QR_REFRESH_INTERVAL_MS = 10_000;
-const QR_REFRESH_SECONDS = QR_REFRESH_INTERVAL_MS / 1000;
+const QR_REFRESH_SECONDS = 10;
 const QR_REFRESH_LEAD_SECONDS = 1;
 const QR_REFRESH_RETRY_MS = 2_500;
 const QR_COUNTDOWN_TICK_MS = 250;
@@ -563,6 +562,10 @@ const TeacherAttendanceView: React.FC = () => {
 
   const [selectedSlotId, setSelectedSlotId] = useState('');
   const [roster, setRoster] = useState<AttendanceRosterStudent[]>([]);
+  const [sessionRoster, setSessionRoster] = useState<AttendanceRosterStudent[]>([]);
+  const [sessionRosterFilter, setSessionRosterFilter] = useState<'all' | 'unmarked'>('all');
+  const [qrIntervalSeconds, setQrIntervalSeconds] = useState(10);
+  const [reviewSessionId, setReviewSessionId] = useState('');
   const [rosterQuery, setRosterQuery] = useState('');
   const [manualMarks, setManualMarks] = useState<Record<string, ManualAttendanceMark | undefined>>({});
   const [sessions, setSessions] = useState<AttendanceSession[]>([]);
@@ -581,6 +584,9 @@ const TeacherAttendanceView: React.FC = () => {
   const visibleQrSlots = slotScope === 'today' && todaySlots.length > 0 ? todaySlots : teacherSlots;
   const selectedSlot = teacherSlots.find((slot) => slot.id === selectedSlotId) ?? todaySlots[0] ?? teacherSlots[0] ?? null;
   const activeSession = attendanceSession?.isActive ? attendanceSession : null;
+  const completedQrSessions = sessions.filter((session) => !session.isActive && session.mode !== 'manual' && session.scheduleId);
+  const reviewSession = activeSession ? null : completedQrSessions.find((session) => session.id === reviewSessionId) ?? completedQrSessions[0] ?? null;
+  const displayedQrSession = activeSession ?? reviewSession;
 
   const loadSessions = useCallback(async () => {
     if (isDemoSession) {
@@ -664,6 +670,26 @@ const TeacherAttendanceView: React.FC = () => {
   }, [selectedSlotId, loadRoster]);
 
   useEffect(() => {
+    const sessionId = displayedQrSession?.id;
+    if (!sessionId) {
+      setSessionRoster([]);
+      return;
+    }
+    let cancelled = false;
+    if (isDemoSession) {
+      setSessionRoster(DEMO_ROSTER_STUDENTS.filter((student) => student.department === displayedQrSession.department));
+      return;
+    }
+    setSessionRoster([]);
+    void api.attendance.getRoster({ sessionId }).then((students) => {
+      if (!cancelled) setSessionRoster(students);
+    }).catch((loadError) => {
+      if (!cancelled) setError(loadError instanceof Error ? loadError.message : 'Unable to load the class roster.');
+    });
+    return () => { cancelled = true; };
+  }, [displayedQrSession?.id, displayedQrSession?.department, isDemoSession]);
+
+  useEffect(() => {
     if (!activeSession?.isActive || activeSession.mode === 'manual') {
       setSecondsLeft(0);
       return undefined;
@@ -690,7 +716,7 @@ const TeacherAttendanceView: React.FC = () => {
     setBusy(true);
     setError('');
     try {
-      await startAttendanceSession({ scheduleId: slot.id, mode: 'qr' });
+      await startAttendanceSession({ scheduleId: slot.id, mode: 'qr', qrIntervalSeconds });
       await loadSessions();
       setTab('qr');
       toast.success(`Live QR started for ${slot.subject}`);
@@ -709,6 +735,7 @@ const TeacherAttendanceView: React.FC = () => {
     setError('');
     try {
       await stopAttendanceSession(activeSession.id);
+      setReviewSessionId(activeSession.id);
       await loadSessions();
       toast.success('Attendance session closed');
     } catch (stopError) {
@@ -787,7 +814,7 @@ const TeacherAttendanceView: React.FC = () => {
   const absentManualCount = manualValues.filter((mark) => mark === 'absent').length;
   const unmarkedManualCount = Math.max(0, roster.length - (presentManualCount + absentManualCount));
 
-  const activeRosterSize = roster.length || activeSession?.attendees.length || 0;
+  const activeRosterSize = sessionRoster.length || activeSession?.attendees.length || 0;
   const teacherPresent = activeSession ? presentCount(activeSession) : 0;
   const displayPresent = tab === 'manual' ? presentManualCount : teacherPresent;
   const displayRate =
@@ -795,7 +822,30 @@ const TeacherAttendanceView: React.FC = () => {
       ? attendancePercent(presentManualCount, roster.length)
       : attendancePercent(teacherPresent, activeRosterSize);
 
-  const qrTimerPct = Math.min(100, Math.max(0, Math.round((secondsLeft / QR_REFRESH_SECONDS) * 100)));
+  const qrTimerPct = Math.min(100, Math.max(0, Math.round((secondsLeft / (activeSession?.qrIntervalSeconds ?? QR_REFRESH_SECONDS)) * 100)));
+  const presentQrRecords = displayedQrSession?.attendees.filter((record) => record.status === 'present') ?? [];
+  const isRosterStudentPresent = (student: AttendanceRosterStudent) => presentQrRecords.some((record) =>
+    normalize(record.studentId) === normalize(student.id) ||
+    normalize(record.studentId) === normalize(student.enrollmentNo),
+  );
+  const visibleSessionRoster = sessionRoster.filter((student) => sessionRosterFilter === 'all' || !isRosterStudentPresent(student));
+  const unmarkedSessionCount = sessionRoster.filter((student) => !isRosterStudentPresent(student)).length;
+  const markCompletedPresent = async (student: AttendanceRosterStudent) => {
+    if (!reviewSession) return;
+    setBusy(true);
+    setError('');
+    try {
+      const updated = await applyManualAttendance(reviewSession.id, [{ studentId: student.id, studentName: student.name, present: true }]);
+      setSessions((previous) => previous.map((session) => session.id === updated.id ? updated : session));
+      toast.success(`${student.name} marked present`);
+    } catch (markError) {
+      const message = markError instanceof Error ? markError.message : 'Unable to update attendance.';
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <AttendanceShell
@@ -870,7 +920,7 @@ const TeacherAttendanceView: React.FC = () => {
 
               <div className="attendance-qr-timer">
                 <div className="attendance-qr-meta">
-                  <span>Rotates every {QR_REFRESH_SECONDS}s</span>
+                  <span>Rotates every {activeSession.qrIntervalSeconds ?? QR_REFRESH_SECONDS}s</span>
                   <strong>{secondsLeft}s</strong>
                 </div>
                 <div className="attendance-qr-progress" aria-hidden="true">
@@ -888,42 +938,7 @@ const TeacherAttendanceView: React.FC = () => {
               </div>
             </div>
 
-            <div className="attendance-panel">
-              <div className="attendance-panel__head">
-                <div className="attendance-panel__head-left">
-                  <h3>Live Checked-In Students</h3>
-                  <span className="attendance-panel__head-sub">
-                    {presentCount(activeSession)} of {activeRosterSize || presentCount(activeSession)} present ({attendancePercent(presentCount(activeSession), activeRosterSize)}%)
-                  </span>
-                </div>
-                <span className="attendance-pill">{activeSession.mode.toUpperCase()}</span>
-              </div>
-
-              {activeSession.attendees.filter((record) => record.status === 'present').length === 0 ? (
-                <EmptyState
-                  icon={<Users size={28} />}
-                  title="Waiting for QR scans"
-                  body="Students who scan the rotating QR will appear in real time right here."
-                />
-              ) : (
-                <div className="attendance-roster">
-                  {activeSession.attendees
-                    .filter((record) => record.status === 'present')
-                    .map((record) => (
-                      <div className="attendance-roster__row" key={record.id}>
-                        <div className="attendance-avatar">{record.studentName.slice(0, 1).toUpperCase()}</div>
-                        <div>
-                          <strong>{record.studentName}</strong>
-                          <span>
-                            {record.studentId} · {record.timestamp}
-                          </span>
-                        </div>
-                        <CheckCircle size={18} className="attendance-icon-green" aria-label="Present" />
-                      </div>
-                    ))}
-                </div>
-              )}
-            </div>
+            <div className="attendance-panel attendance-live-summary"><h3>Class check-ins</h3><strong>{presentQrRecords.length} / {activeRosterSize} present</strong><p>Student scans update this count automatically. The session closes at the scheduled class end.</p></div>
           </div>
         ) : (
           <div className="attendance-panel">
@@ -931,7 +946,7 @@ const TeacherAttendanceView: React.FC = () => {
               <div className="attendance-panel__head-left">
                 <h3>Start QR Attendance</h3>
                 <span className="attendance-panel__head-sub">
-                  Pick a class slot to launch a rotating {QR_REFRESH_SECONDS}s QR session
+                  Select a class and a QR rotation interval
                 </span>
               </div>
               {todaySlots.length > 0 && teacherSlots.length > todaySlots.length ? (
@@ -952,6 +967,14 @@ const TeacherAttendanceView: React.FC = () => {
                   </button>
                 </div>
               ) : null}
+            </div>
+
+            <div className="attendance-interval-control">
+              <label htmlFor="attendance-qr-interval">QR refresh interval</label>
+              <Select id="attendance-qr-interval" size="sm" value={qrIntervalSeconds} onChange={(event) => setQrIntervalSeconds(Number(event.target.value))}>
+                {[10, 15, 20, 30].map((seconds) => <option key={seconds} value={seconds}>Every {seconds} seconds</option>)}
+              </Select>
+              <span>Choose before starting. The interval stays fixed for this class session.</span>
             </div>
 
             {teacherSlots.length === 0 ? (
@@ -994,6 +1017,40 @@ const TeacherAttendanceView: React.FC = () => {
             )}
           </div>
         )
+      ) : null}
+
+      {tab === 'qr' && displayedQrSession ? (
+        <section className="attendance-class-board" aria-label="Class attendance status">
+          {!activeSession && completedQrSessions.length > 0 ? (
+            <div className="attendance-review-picker">
+              <div><h3>Review completed session</h3><p>Faculty may mark a missed student present after the session ends.</p></div>
+              <Select size="sm" aria-label="Completed QR session" value={reviewSession?.id ?? ''} onChange={(event) => setReviewSessionId(event.target.value)}>
+                {completedQrSessions.map((session) => <option key={session.id} value={session.id}>{session.courseName} · {session.date}</option>)}
+              </Select>
+            </div>
+          ) : null}
+          <div className="attendance-class-board__columns">
+            <div className="attendance-panel">
+              <div className="attendance-panel__head"><div className="attendance-panel__head-left"><h3>Class roster</h3><span className="attendance-panel__head-sub">{sessionRoster.length} enrolled · {unmarkedSessionCount} awaiting attendance</span></div></div>
+              <div className="att-filter-pills" role="group" aria-label="Filter class roster">
+                <button type="button" className={`att-filter-pill ${sessionRosterFilter === 'all' ? 'is-active' : ''}`} onClick={() => setSessionRosterFilter('all')}>All students</button>
+                <button type="button" className={`att-filter-pill ${sessionRosterFilter === 'unmarked' ? 'is-active' : ''}`} onClick={() => setSessionRosterFilter('unmarked')}>Not marked ({unmarkedSessionCount})</button>
+              </div>
+              {visibleSessionRoster.length ? <div className="attendance-roster attendance-class-board__list">{visibleSessionRoster.map((student) => {
+                const present = isRosterStudentPresent(student);
+                return <div className="attendance-roster__row" key={student.id}>
+                  <div className="attendance-avatar">{student.name.slice(0, 1).toUpperCase()}</div>
+                  <div><strong>{student.name}</strong><span>{student.enrollmentNo || student.id}</span></div>
+                  {present ? <span className="attendance-class-board__status">Present</span> : !activeSession ? <Button variant="outline" size="sm" onClick={() => void markCompletedPresent(student)} disabled={busy}>Mark present</Button> : <span className="attendance-class-board__pending">Awaiting scan</span>}
+                </div>;
+              })}</div> : <p className="attendance-class-board__empty">{sessionRosterFilter === 'unmarked' ? 'Everyone has been marked present.' : 'No students are registered in this class roster.'}</p>}
+            </div>
+            <div className="attendance-panel">
+              <div className="attendance-panel__head"><div className="attendance-panel__head-left"><h3>Marked present</h3><span className="attendance-panel__head-sub">{presentQrRecords.length} of {sessionRoster.length || presentQrRecords.length} students</span></div><span className="attendance-pill">{activeSession ? 'LIVE' : 'ENDED'}</span></div>
+              {presentQrRecords.length ? <div className="attendance-roster attendance-class-board__list">{presentQrRecords.map((record) => <div className="attendance-roster__row" key={record.id}><div className="attendance-avatar">{record.studentName.slice(0, 1).toUpperCase()}</div><div><strong>{record.studentName}</strong><span>{record.studentId} · {recordTime(record)} · {record.mode === 'manual' ? 'Faculty' : 'QR scan'}</span></div><CheckCircle size={18} className="attendance-icon-green" aria-label="Present" /></div>)}</div> : <p className="attendance-class-board__empty">{activeSession ? 'Waiting for the first QR scan.' : 'No students were marked present in this session.'}</p>}
+            </div>
+          </div>
+        </section>
       ) : null}
 
       {tab === 'manual' ? (
