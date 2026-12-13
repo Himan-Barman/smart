@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOtpEmail } from '../src/lib/email.js';
+import { buildOtpEmail } from '../src/lib/otp-email-template.js';
 
 test('verification email displays the code, expiry, and academic identity in HTML and text', () => {
   const message = buildOtpEmail('123456', 'Asha Sen');
