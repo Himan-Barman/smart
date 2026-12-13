@@ -175,6 +175,20 @@ try {
   assert.equal(studentAfter.attendees[0].studentId, student.id);
   await call(`/attendance/session/${attendanceId}/stop`, { actor: visitingTeacher, method: 'POST', expected: 200 });
 
+  await call(`/users/registered-persons/${visitingTeacher.directoryId}/role`, { actor: admin, method: 'PATCH', body: { role: 'student', semester: 4 }, expected: 409 });
+  await call(`/users/registered-persons/${studentTwo.directoryId}/role`, { actor: studentTwo, method: 'PATCH', body: { role: 'teacher' }, expected: 403 });
+  const promoted = (await call(`/users/registered-persons/${studentTwo.directoryId}/role`, { actor: admin, method: 'PATCH', body: { role: 'teacher' }, expected: 200 })).data;
+  assert.equal(promoted.role, 'teacher');
+  assert.equal(promoted.employeeId, studentTwo.id);
+  assert.equal(promoted.enrollmentNo, undefined);
+  assert.equal((await prisma.user.findUnique({ where: { id: studentTwo.id } })).role, 'TEACHER');
+  await call('/profile/me', { actor: studentTwo, expected: 401 });
+  const restored = (await call(`/users/registered-persons/${studentTwo.directoryId}/role`, { actor: admin, method: 'PATCH', body: { role: 'student', semester: 4 }, expected: 200 })).data;
+  assert.equal(restored.role, 'student');
+  assert.equal(restored.semester, 4);
+  assert.equal(restored.course, cse.course);
+  assert.equal((await prisma.user.findUnique({ where: { id: studentTwo.id } })).role, 'STUDENT');
+
   await call('/profile/me', { actor: student, method: 'PATCH', body: { email: 'unverified@example.com' }, expected: 403 });
   await call('/profile/me', { actor: student, method: 'PATCH', body: { officeLocation: 'Faculty office' }, expected: 403 });
   const facultyProfile = (await call('/profile/me', { actor: visitingTeacher, method: 'PATCH', body: { bio: 'Teaching applied computer science.', officeLocation: 'Academic Block 2' }, expected: 200 })).data;

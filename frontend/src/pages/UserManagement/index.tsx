@@ -8,7 +8,7 @@ import Papa from 'papaparse';
 import { readSheet } from 'read-excel-file/browser';
 import { Search, Upload, Download, UserPlus, X, FileSpreadsheet, CheckCircle, AlertCircle, ClipboardList, Trash2 } from 'lucide-react';
 import { ROWS_PER_PAGE, type QuickFilter, type UserStats } from './constants';
-import { MetricsRow, UserTable, Pagination, ProfileDrawer, DeleteModal, AddUserModal, ResetPasswordModal } from './components';
+import { MetricsRow, UserTable, Pagination, ProfileDrawer, DeleteModal, AddUserModal, ChangeRoleModal, ResetPasswordModal } from './components';
 
 type SpreadsheetCell = string | number | boolean | Date | null;
 const cellStr = (c: SpreadsheetCell | undefined): string => { if (c instanceof Date) return c.toISOString().split('T')[0] ?? ''; if (c == null) return ''; return String(c).trim(); };
@@ -40,6 +40,9 @@ const AdminUploadPage: React.FC = () => {
   const [bulkDeleteTargets, setBulkDeleteTargets] = useState<RegisteredPerson[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<RegisteredPerson | null>(null);
   const [editTarget, setEditTarget] = useState<RegisteredPerson | null>(null);
+  const [roleTarget, setRoleTarget] = useState<RegisteredPerson | null>(null);
+  const [roleError, setRoleError] = useState('');
+  const [roleSaving, setRoleSaving] = useState(false);
   const [viewTarget, setViewTarget] = useState<RegisteredPerson | null>(null);
   const [resetTarget, setResetTarget] = useState<RegisteredPerson | null>(null);
   const [modalError, setModalError] = useState('');
@@ -190,6 +193,7 @@ const AdminUploadPage: React.FC = () => {
   const handleAction = async (action: string, person: RegisteredPerson) => {
     if (action === 'view') setViewTarget(person);
     else if (action === 'edit') { setEditTarget(person); setModalError(''); }
+    else if (action === 'role') { setRoleTarget(person); setRoleError(''); }
     else if (action === 'delete') setDeleteTarget(person);
     else if (action === 'reset') { setResetTarget(person); setTempPassword(null); }
     else if (action === 'email') window.open(`mailto:${person.email}`);
@@ -288,6 +292,28 @@ const AdminUploadPage: React.FC = () => {
       setModalError(error instanceof Error ? error.message : 'Unable to update user');
     } finally {
       setModalSaving(false);
+    }
+  };
+
+  const handleChangeRole = async (role: 'student' | 'teacher', semester?: number) => {
+    if (!roleTarget) return;
+    setRoleSaving(true);
+    setRoleError('');
+    try {
+      if (isDemoSession) {
+        const department = departments.find((item) => item.name === roleTarget.department);
+        updateRegisteredPersonLocal(roleTarget.id, role === 'student'
+          ? { role, enrollmentNo: roleTarget.enrollmentNo || roleTarget.employeeId || roleTarget.id, employeeId: undefined, semester, course: department?.course, subjects: undefined }
+          : { role, employeeId: roleTarget.employeeId || roleTarget.enrollmentNo || roleTarget.id, enrollmentNo: undefined, semester: undefined, course: undefined, subjects: undefined });
+      } else {
+        await api.users.changeRole(roleTarget.id, role, semester);
+        await refreshAdminData();
+      }
+      setRoleTarget(null);
+    } catch (cause) {
+      setRoleError(cause instanceof Error ? cause.message : 'Unable to change this role. Please try again.');
+    } finally {
+      setRoleSaving(false);
     }
   };
 
@@ -405,6 +431,7 @@ const AdminUploadPage: React.FC = () => {
       {/* Modals */}
       {showAdd && <AddUserModal departments={departments} onSubmit={handleAddUser} onClose={() => setShowAdd(false)} error={modalError} saving={modalSaving}/>}
       {editTarget && <AddUserModal departments={departments} initialPerson={editTarget} onSubmit={handleUpdateUser} onClose={() => setEditTarget(null)} error={modalError} saving={modalSaving}/>}
+      {roleTarget && <ChangeRoleModal person={roleTarget} departments={departments} saving={roleSaving} error={roleError} onConfirm={handleChangeRole} onClose={() => { if (!roleSaving) setRoleTarget(null); }}/>}
       <ConfirmDialog open={bulkDeleteTargets.length > 0} onClose={() => setBulkDeleteTargets([])} onConfirm={handleBulkDelete}
         title={`Delete ${bulkDeleteTargets.length} selected ${bulkDeleteTargets.length === 1 ? 'user' : 'users'}?`}
         description="Selected user records and any associated accounts will be removed. These users will lose access. Review the selection before continuing."

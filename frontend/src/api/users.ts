@@ -43,6 +43,12 @@ export const usersApi = {
       body: updates,
     });
   },
+  changeRole(id: string, role: 'student' | 'teacher', semester?: number) {
+    return request<RegisteredPerson>(`/users/registered-persons/${id}/role`, {
+      method: 'PATCH',
+      body: { role, ...(semester ? { semester } : {}) },
+    });
+  },
   deleteAccount(id: string) {
     return request<void>(`/users/accounts/${id}`, {
       method: 'DELETE',

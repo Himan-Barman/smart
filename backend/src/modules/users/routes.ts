@@ -265,6 +265,85 @@ userRouter.get(
 
 /* ── Update registered person ── */
 userRouter.patch(
+  '/registered-persons/:id/role',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const id = req.params.id;
+    const payload = z.object({
+      role: z.enum(['student', 'teacher']),
+      semester: z.number().int().positive().optional(),
+    }).parse(req.body);
+    const nextRole = mapper.roleFromClient(payload.role);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const person = await tx.registeredPerson.findUnique({ where: { id }, include: { user: true } });
+      const unmatchedAccount = person?.user ? null : await tx.user.findFirst({
+        where: person ? { OR: [{ id: person.id }, { email: person.email }] } : { id },
+      });
+      const account = person?.user ?? unmatchedAccount;
+      if (!person && !account) throw new HttpError(404, 'Person not found');
+      if (account && isAdminRole(account.role)) throw new HttpError(403, 'Administrator roles cannot be changed here');
+      const currentRole = person?.role ?? account!.role;
+      if (mapper.roleToClient(currentRole) === payload.role && (!account || mapper.roleToClient(account.role) === payload.role)) {
+        throw new HttpError(409, 'This person already has that role');
+      }
+
+      const personId = person?.id ?? account!.id;
+      if (account?.registeredPersonId && account.registeredPersonId !== personId) {
+        throw new HttpError(409, 'This account is linked to a different directory record. Resolve the duplicate before changing its role');
+      }
+      const departmentName = person?.department ?? account!.department;
+      const department = await tx.department.findFirst({
+        where: { OR: [{ name: departmentName }, { code: departmentName }] },
+        select: { name: true, course: true, totalSemesters: true },
+      });
+      if (!department) throw new HttpError(400, 'Assign this person to a current department before changing their role');
+
+      if (payload.role === 'student') {
+        const assignedSubjects = await tx.departmentSubject.count({ where: { facultyPersonId: personId } });
+        const scheduledClasses = await tx.scheduleSlot.count({ where: { facultyId: personId } });
+        const activeSessions = await tx.attendanceSession.count({ where: { OR: [{ facultyId: personId }, ...(account ? [{ startedById: account.id }] : [])], isActive: true } });
+        if (assignedSubjects || scheduledClasses || activeSessions) {
+          throw new HttpError(409, 'Reassign this faculty member’s subjects, timetable classes, and active attendance sessions before changing them to a student');
+        }
+        if (!payload.semester || payload.semester > department.totalSemesters) {
+          throw new HttpError(400, `Choose a semester from 1 to ${department.totalSemesters}`);
+        }
+      }
+
+      const identifier = person?.enrollmentNo ?? person?.employeeId ?? account?.enrollmentNo ?? account?.employeeId ?? personId;
+      const collision = payload.role === 'student'
+        ? await tx.registeredPerson.findFirst({ where: { enrollmentNo: identifier, id: { not: personId } } })
+        : await tx.registeredPerson.findFirst({ where: { employeeId: identifier, id: { not: personId } } });
+      const accountCollision = payload.role === 'student'
+        ? await tx.user.findFirst({ where: { enrollmentNo: identifier, id: { not: account?.id ?? personId } } })
+        : await tx.user.findFirst({ where: { employeeId: identifier, id: { not: account?.id ?? personId } } });
+      if (collision || accountCollision) throw new HttpError(409, 'This university ID is already assigned to another person');
+
+      const roleFields = payload.role === 'student'
+        ? { role: nextRole, enrollmentNo: identifier, employeeId: null, semester: payload.semester!, course: department.course, subjects: null }
+        : { role: nextRole, enrollmentNo: null, employeeId: identifier, semester: null, course: null, subjects: null };
+      const savedPerson = person
+        ? await tx.registeredPerson.update({ where: { id: personId }, data: roleFields })
+        : await tx.registeredPerson.create({ data: { id: personId, name: account!.name, email: account!.email, department: department.name, phone: account!.phone, ...roleFields } });
+      if (account) {
+        await tx.user.update({ where: { id: account.id }, data: { ...roleFields, registeredPersonId: personId } });
+        await tx.authSession.updateMany({ where: { userId: account.id, revokedAt: null }, data: { revokedAt: new Date() } });
+        await tx.notification.create({ data: {
+          userId: account.id,
+          title: 'Campus role updated',
+          desc: `Your account is now assigned as ${payload.role === 'teacher' ? 'faculty' : 'a student'}. Sign in again to use your updated workspace.`,
+          type: 'INFO',
+        } });
+      }
+      return { person: savedPerson, verified: Boolean(account) };
+    });
+
+    res.json({ ...serializer.registeredPerson(updated.person), isVerified: updated.verified, createdAt: updated.person.createdAt.toISOString() });
+  }),
+);
+
+userRouter.patch(
   '/registered-persons/:id',
   requireRole('admin'),
   asyncHandler(async (req, res) => {

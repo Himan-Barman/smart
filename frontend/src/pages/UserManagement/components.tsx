@@ -5,10 +5,10 @@ import SuggestInput, { type SuggestOption } from '../../components/SuggestInput'
 import { getInitials, getAvatarGradient, formatDate } from './constants';
 import {
   Users, GraduationCap, User as UserIcon, ShieldCheck, Clock,
-  Building2, BookOpen, UserPlus, MoreVertical, Eye, Pencil,
+  Building2, BookOpen, UserPlus, MoreVertical, Eye, Pencil, ArrowLeftRight,
   KeyRound, Trash2, Mail, CheckCircle, AlertCircle, X, ChevronLeft, ChevronRight,
 } from 'lucide-react';
-import { ConfirmDialog } from '../../components/ui';
+import { Button, ConfirmDialog, Modal } from '../../components/ui';
 import type { UserStats } from './constants';
 
 const roleLabel = (role: UserRole): string => (role === 'teacher' ? 'Faculty' : 'Student');
@@ -56,7 +56,7 @@ const ActionMenu: React.FC<{ person: RegisteredPerson; onAction: (a: string, p: 
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
     const width = 208;
-    const height = 204;
+    const height = 248;
     const below = window.innerHeight - rect.bottom;
     setPosition({
       top: below >= height + 12 ? rect.bottom + 6 : Math.max(8, rect.top - height - 6),
@@ -89,6 +89,7 @@ const ActionMenu: React.FC<{ person: RegisteredPerson; onAction: (a: string, p: 
         <div className="um-actions-menu" role="menu" style={{ top: position.top, left: position.left }}>
           <button onClick={() => act('view')}><Eye size={14}/> View Profile</button>
           <button onClick={() => act('edit')}><Pencil size={14}/> Edit User</button>
+          <button onClick={() => act('role')}><ArrowLeftRight size={14}/> Change role</button>
           <button onClick={() => act('reset')}><KeyRound size={14}/> Reset Password</button>
           <button onClick={() => act('email')}><Mail size={14}/> Send Email</button>
           <button className="um-actions-menu__danger" onClick={() => act('delete')}><Trash2 size={14}/> Delete</button>
@@ -188,6 +189,29 @@ export const DeleteModal: React.FC<{ person: RegisteredPerson; onConfirm: () => 
 );
 
 /* ── Add User Modal ── */
+export const ChangeRoleModal: React.FC<{
+  person: RegisteredPerson;
+  departments: Department[];
+  saving: boolean;
+  error: string;
+  onConfirm: (role: 'student' | 'teacher', semester?: number) => void;
+  onClose: () => void;
+}> = ({ person, departments, saving, error, onConfirm, onClose }) => {
+  const targetRole = person.role === 'student' ? 'teacher' : 'student';
+  const department = departments.find((item) => item.name === person.department);
+  const [semester, setSemester] = useState('');
+  return <Modal open onClose={onClose} size="sm" title="Change campus role" subtitle="Review the new access for this person" icon={<ArrowLeftRight size={19} />}
+    footer={<><Button variant="ghost" disabled={saving} onClick={onClose}>Cancel</Button><Button loading={saving} onClick={() => onConfirm(targetRole, targetRole === 'student' ? Number(semester) : undefined)} disabled={targetRole === 'student' && (!semester || Number(semester) > (department?.totalSemesters ?? 0))}>Confirm change</Button></>}>
+    <div className="um-role-change">
+      <div className="um-role-change__person"><div className="um-user-cell__avatar" style={{background: getAvatarGradient(person.role)}}>{getInitials(person.name)}</div><div><strong>{person.name}</strong><span title={person.email}>{person.email}</span></div></div>
+      <div className="um-role-change__transition"><span>{roleLabel(person.role)}</span><ArrowLeftRight size={17} /><strong>{roleLabel(targetRole)}</strong></div>
+      {targetRole === 'student' && <div className="form-group"><label htmlFor="um-role-semester">Starting semester</label><select id="um-role-semester" value={semester} onChange={(event) => setSemester(event.target.value)} required><option value="">Choose semester</option>{Array.from({ length: department?.totalSemesters ?? 0 }, (_, index) => <option key={index + 1} value={index + 1}>Semester {index + 1}</option>)}</select>{!department && <small>Assign a valid department before changing this role.</small>}</div>}
+      <p className="um-role-change__note">{targetRole === 'student' ? 'Faculty subjects, timetable classes, and active attendance sessions must be reassigned first.' : 'Student academic and fee history stays on record.'} {person.isVerified ? 'Active sessions will end. The user can sign in again with their existing password and updated access.' : 'The user will activate their account with the updated role.'}</p>
+      {error && <div className="um-user-modal__error" role="alert"><AlertCircle size={16} />{error}</div>}
+    </div>
+  </Modal>;
+};
+
 export const AddUserModal: React.FC<{
   departments: Department[];
   onSubmit: (p: RegisteredPerson) => void;
