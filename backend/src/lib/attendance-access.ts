@@ -1,5 +1,5 @@
 import type { AttendanceRecord, AttendanceSession, Prisma, ScheduleSlot } from '@prisma/client';
-import { departmentsMatch, normalizeDepartmentKey } from './department-matching.js';
+import { departmentAliasesFor, departmentsMatch, normalizeDepartmentKey } from './department-matching.js';
 import { mapper } from './mappers.js';
 import { prisma } from './prisma.js';
 
@@ -59,16 +59,14 @@ export const scheduleCanBeManagedBy = (
 
 export const sessionCanBeManagedBy = async (
   user: AttendanceUser,
-  session: Pick<AttendanceSession, 'startedById' | 'facultyId' | 'department'>,
+  session: Pick<AttendanceSession, 'startedById' | 'facultyId'>,
 ): Promise<boolean> => {
   const role = roleOf(user);
   if (role === 'admin') return true;
   if (role !== 'teacher') return false;
   if (session.startedById === user.id) return true;
   if (session.facultyId && teacherIds(user).includes(normalizeDepartmentKey(session.facultyId))) return true;
-
-  const departments = await getDepartments();
-  return departmentsMatch(departments, user.department, session.department);
+  return false;
 };
 
 export const findActiveAttendanceSessionForUser = async (
@@ -79,8 +77,17 @@ export const findActiveAttendanceSessionForUser = async (
   if (!user) return null;
 
   const role = roleOf(user) || authRole;
+  const where: Prisma.AttendanceSessionWhereInput = { isActive: true };
+  if (role === 'teacher') {
+    where.OR = [{ startedById: user.id }, { facultyId: { in: [user.id, user.employeeId].filter((id): id is string => Boolean(id)) } }];
+  } else if (role === 'student') {
+    if (!user.semester) return null;
+    const departments = await getDepartments();
+    where.department = { in: departmentAliasesFor(departments, user.department), mode: 'insensitive' };
+    where.semester = user.semester;
+  }
   const sessions = await prisma.attendanceSession.findMany({
-    where: { isActive: true },
+    where,
     orderBy: { createdAt: 'desc' },
     include: sessionWithAttendees,
   });
@@ -104,7 +111,19 @@ export const findAttendanceSessionsForUser = async (
   if (!user) return [];
 
   const role = roleOf(user) || authRole;
+  const where: Prisma.AttendanceSessionWhereInput = {};
+  if (role === 'teacher') {
+    where.OR = [{ startedById: user.id }, { facultyId: { in: [user.id, user.employeeId].filter((id): id is string => Boolean(id)) } }];
+  } else if (role === 'student') {
+    const departments = await getDepartments();
+    where.OR = [
+      { attendees: { some: { userId: user.id } } },
+      { attendees: { some: { studentId: publicStudentId(user) } } },
+      ...(user.semester ? [{ department: { in: departmentAliasesFor(departments, user.department), mode: 'insensitive' as const }, semester: user.semester }] : []),
+    ];
+  }
   const sessions = await prisma.attendanceSession.findMany({
+    where,
     orderBy: { createdAt: 'desc' },
     include: sessionWithAttendees,
     take,

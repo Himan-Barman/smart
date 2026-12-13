@@ -1,9 +1,8 @@
 import { HttpError } from '../../lib/errors.js';
 import { Router } from 'express';
 import { asyncHandler } from '../../lib/async-handler.js';
-import { findActiveAttendanceSessionForUser } from '../../lib/attendance-access.js';
+import { findActiveAttendanceSessionForUser, getAttendanceUser, publicStudentId } from '../../lib/attendance-access.js';
 import { departmentsMatch } from '../../lib/department-matching.js';
-import { ensureAttendanceSchema } from '../../lib/attendance-schema.js';
 import { findVisibleBookingsForUser } from '../../lib/booking-targeting.js';
 import { withDbReadRetry } from '../../lib/db-read-retry.js';
 import { getManagedUserData, type ManagedUserData } from '../../lib/managed-users.js';
@@ -113,10 +112,10 @@ appDataRouter.get(
       }),
       [],
     );
+    const attendanceViewer = role === 'student' ? await getAttendanceUser(userId) : null;
     const activeSession = await safeBootstrapQuery(
       'active attendance session',
       async () => {
-        await ensureAttendanceSchema();
         return findActiveAttendanceSessionForUser(userId, role);
       },
       null,
@@ -159,7 +158,11 @@ appDataRouter.get(
       attendanceSession: serializeBootstrapValue(
         'active attendance session',
         activeSession,
-        (session) => serializer.attendanceSession(session, session.attendees),
+        (session) => serializer.attendanceSession(session, session.attendees, {
+          role,
+          userId,
+          studentId: attendanceViewer ? publicStudentId(attendanceViewer) : undefined,
+        }),
       ),
       schedule: serializeBootstrapList('schedule', schedule, (slot) => serializer.schedule(slot)),
       departments: serializeBootstrapList('departments', departments, (department) => serializer.department(department)),

@@ -141,9 +141,9 @@ export interface AttendanceSession {
   date: string;
   startTime: string;
   duration: number;
-  currentQR: string;
+  currentQR?: string;
   qrExpiresAt?: string;
-  qrHistory: string[];
+  qrHistory?: string[];
   attendees: AttendanceRecord[];
   isActive: boolean;
   scheduleId?: string;

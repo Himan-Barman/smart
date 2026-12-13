@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { AttendanceSession, RegisteredPerson, ScheduleSlot, User } from '@prisma/client';
 import { z } from 'zod';
 import {
@@ -15,34 +15,35 @@ import {
   type AttendanceUser,
   type AttendanceSessionWithRecords,
 } from '../../lib/attendance-access.js';
-import { ensureAttendanceSchema } from '../../lib/attendance-schema.js';
 import { asyncHandler } from '../../lib/async-handler.js';
 import { departmentsMatch, normalizeDepartmentKey } from '../../lib/department-matching.js';
 import { HttpError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
 import { serializer } from '../../lib/serializers.js';
 import { requireAuth, requireRole } from '../../middleware/auth.js';
+import { attendanceScanRateLimiter } from '../../middleware/rate-limit.js';
 
 export const attendanceRouter = Router();
 
-const QR_GRACE_MS = 10_000;
+const QR_GRACE_MS = 5_000;
 const QR_HISTORY_LIMIT = 6;
 const CAMPUS_UTC_OFFSET_MINUTES = 330;
 const CAMPUS_TIME_ZONE = 'Asia/Kolkata';
-let attendanceSchemaWarningShown = false;
-
 attendanceRouter.use(requireAuth);
-attendanceRouter.use(asyncHandler(async (_req, _res, next) => {
-  try {
-    await ensureAttendanceSchema();
-  } catch (error) {
-    if (!attendanceSchemaWarningShown) {
-      attendanceSchemaWarningShown = true;
-      console.error('Attendance schema sync failed; continuing with existing schema', error);
-    }
-  }
-  next();
-}));
+
+const serializeForViewer = async (
+  req: Request,
+  session: AttendanceSession,
+  attendees: AttendanceSessionWithRecords['attendees'],
+) => {
+  const auth = req.auth!;
+  const user = auth.role === 'student' ? await getCurrentAttendanceUser(auth.userId) : null;
+  return serializer.attendanceSession(session, attendees, {
+    role: auth.role,
+    userId: auth.userId,
+    studentId: user ? publicStudentId(user) : undefined,
+  });
+};
 
 const nowTime = (): string =>
   new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
@@ -96,6 +97,22 @@ const scheduledEndForSession = (
   return campusDateTimeToUtc(campusDateParts(session.date), endMinutes);
 };
 
+const assertScheduleIsOpen = (schedule: ScheduleSlot): void => {
+  const now = new Date();
+  const campusDay = new Intl.DateTimeFormat('en-US', { timeZone: CAMPUS_TIME_ZONE, weekday: 'long' }).format(now);
+  const start = parseTimeToMinutes(schedule.startTime);
+  const end = parseTimeToMinutes(schedule.endTime);
+  if (campusDay.toUpperCase() !== schedule.day.toUpperCase() || start === null || end === null || end <= start) {
+    throw new HttpError(400, 'Attendance can only start on the scheduled class day.');
+  }
+  const parts = campusDateParts(now);
+  const opensAt = campusDateTimeToUtc(parts, start).getTime() - 5 * 60_000;
+  const closesAt = campusDateTimeToUtc(parts, end).getTime();
+  if (now.getTime() < opensAt || now.getTime() >= closesAt) {
+    throw new HttpError(400, 'Attendance opens five minutes before class and closes at the scheduled end time.');
+  }
+};
+
 const randomQr = (sessionId?: string): string =>
   `SMARTCAMPUS|ATT|${sessionId ?? 'NEW'}|${Date.now()}|${randomUUID()}`;
 
@@ -144,7 +161,7 @@ const startSchema = z.object({
 });
 
 const markSchema = z.object({
-  qrCode: z.string().min(1),
+  qrCode: z.string().min(1).max(256),
 });
 
 const manualSchema = z.object({
@@ -233,29 +250,9 @@ const resolveStartScope = async (
   if (!scheduleCanBeManagedBy(user, schedule)) {
     throw new HttpError(403, 'You can start attendance only for your assigned classes.');
   }
+  assertScheduleIsOpen(schedule);
 
   return scheduleToScope(schedule);
-};
-
-const closeExistingSessionsForScope = async (scope: AttendanceScope, teacherId: string): Promise<void> => {
-  await prisma.attendanceSession.updateMany({
-    where: {
-      isActive: true,
-      OR: [
-        ...(scope.scheduleId ? [{ scheduleId: scope.scheduleId }] : []),
-        {
-          startedById: teacherId,
-          courseCode: scope.courseCode,
-          department: scope.department,
-          semester: scope.semester ?? undefined,
-        },
-      ],
-    },
-    data: {
-      isActive: false,
-      endedAt: new Date(),
-    },
-  });
 };
 
 const appendQrHistory = (historyValue: string | null, qr: string): string => {
@@ -296,17 +293,19 @@ const autoStopSessionIfScheduledEndPassed = async <T extends Pick<
 const rotateAttendanceQr = async (id: string) => {
   const existing = await prisma.attendanceSession.findUnique({ where: { id } });
   if (!existing) throw new HttpError(404, 'Attendance session not found');
-
-  const qr = randomQr(existing.id);
-  return prisma.attendanceSession.update({
-    where: { id },
-    data: {
-      currentQR: qr,
-      qrHistory: appendQrHistory(existing.qrHistory, qr),
-      qrExpiresAt: nextQrExpiry(),
-    },
-    include: { attendees: true },
-  });
+  if (!existing.isActive) throw new HttpError(400, 'Attendance session is not active');
+  if (!existing.qrExpiresAt || existing.qrExpiresAt.getTime() <= Date.now()) {
+    const qr = randomQr(existing.id);
+    await prisma.attendanceSession.updateMany({
+      where: { id, isActive: true, currentQR: existing.currentQR },
+      data: {
+        currentQR: qr,
+        qrHistory: appendQrHistory(existing.qrHistory, qr),
+        qrExpiresAt: nextQrExpiry(),
+      },
+    });
+  }
+  return prisma.attendanceSession.findUniqueOrThrow({ where: { id }, include: { attendees: true } });
 };
 
 const academicYearFor = (date: Date): string => {
@@ -457,7 +456,7 @@ attendanceRouter.get(
       }
     }
 
-    res.json(session ? serializer.attendanceSession(session, session.attendees) : null);
+    res.json(session ? await serializeForViewer(req, session, session.attendees) : null);
   }),
 );
 
@@ -496,34 +495,56 @@ attendanceRouter.post(
     const mode = sessionMode(payload.mode);
     const scope = await resolveStartScope(payload, user);
 
-    await closeExistingSessionsForScope(scope, user.id);
-
-    const seedQr = randomQr();
-    const session = await prisma.attendanceSession.create({
-      data: {
-        courseName: scope.courseName,
-        courseCode: scope.courseCode,
-        faculty: scope.faculty,
-        facultyId: scope.facultyId,
-        department: scope.department,
-        semester: scope.semester,
-        course: scope.course,
-        section: scope.section,
-        mode: mode.toUpperCase(),
-        date: new Date(),
-        startTime: nowTime(),
-        currentQR: seedQr,
-        qrHistory: seedQr,
-        qrExpiresAt: mode === 'manual' ? null : nextQrExpiry(),
+    const sessionId = randomUUID();
+    const seedQr = randomQr(sessionId);
+    const lockKey = scope.scheduleId ?? `${user.id}:${scope.department}:${scope.semester}:${scope.courseCode}`;
+    const { session, created } = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS acquired FROM pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      const where = {
         isActive: true,
-        scheduleId: scope.scheduleId,
-        room: scope.room,
-        startedById: user.id,
-      },
-      include: { attendees: true },
+        OR: [
+          ...(scope.scheduleId ? [{ scheduleId: scope.scheduleId }] : []),
+          { startedById: user.id, courseCode: scope.courseCode, department: scope.department, semester: scope.semester ?? undefined },
+        ],
+      };
+      const existing = await tx.attendanceSession.findFirst({ where, orderBy: { createdAt: 'desc' }, include: { attendees: true } });
+      if (existing && campusDateParts(existing.date).year === campusDateParts(new Date()).year &&
+          campusDateParts(existing.date).month === campusDateParts(new Date()).month &&
+          campusDateParts(existing.date).day === campusDateParts(new Date()).day) {
+        if (existing.mode.toUpperCase() !== mode.toUpperCase()) {
+          throw new HttpError(409, 'This class already has a live attendance session in another mode. End it before switching modes.');
+        }
+        return { session: existing, created: false };
+      }
+      await tx.attendanceSession.updateMany({ where, data: { isActive: false, endedAt: new Date() } });
+      const session = await tx.attendanceSession.create({
+        data: {
+          id: sessionId,
+          courseName: scope.courseName,
+          courseCode: scope.courseCode,
+          faculty: scope.faculty,
+          facultyId: scope.facultyId,
+          department: scope.department,
+          semester: scope.semester,
+          course: scope.course,
+          section: scope.section,
+          mode: mode.toUpperCase(),
+          date: new Date(),
+          startTime: nowTime(),
+          currentQR: seedQr,
+          qrHistory: seedQr,
+          qrExpiresAt: mode === 'manual' ? null : nextQrExpiry(),
+          isActive: true,
+          scheduleId: scope.scheduleId,
+          room: scope.room,
+          startedById: user.id,
+        },
+        include: { attendees: true },
+      });
+      return { session, created: true };
     });
 
-    res.status(201).json(serializer.attendanceSession(session, session.attendees));
+    res.status(created ? 201 : 200).json(await serializeForViewer(req, session, session.attendees));
   }),
 );
 
@@ -552,7 +573,7 @@ attendanceRouter.post(
       include: { attendees: true },
     });
 
-    res.json(serializer.attendanceSession(session, session.attendees));
+    res.json(await serializeForViewer(req, session, session.attendees));
   }),
 );
 
@@ -571,19 +592,20 @@ attendanceRouter.post(
     const autoStopped = await autoStopSessionIfScheduledEndPassed(existing);
     if (!autoStopped.isActive) {
       const attendees = 'attendees' in autoStopped ? autoStopped.attendees : [];
-      res.json(serializer.attendanceSession(autoStopped as AttendanceSession, attendees));
+      res.json(await serializeForViewer(req, autoStopped as AttendanceSession, attendees));
       return;
     }
 
     const updated = await rotateAttendanceQr(existing.id);
 
-    res.json(serializer.attendanceSession(updated, updated.attendees));
+    res.json(await serializeForViewer(req, updated, updated.attendees));
   }),
 );
 
 attendanceRouter.post(
   '/session/:id/mark',
   requireRole('student'),
+  attendanceScanRateLimiter,
   asyncHandler(async (req, res) => {
     const id = req.params.id;
     const payload = markSchema.parse(req.body);
@@ -603,12 +625,15 @@ attendanceRouter.post(
 
     const studentId = publicStudentId(user);
     const existing = autoStopped.attendees.find((attendee) => normalizeDepartmentKey(attendee.studentId) === normalizeDepartmentKey(studentId));
+    if (existing?.mode === 'MANUAL') {
+      throw new HttpError(409, 'Faculty has already recorded attendance for this class. Contact your faculty for a correction.');
+    }
     if (existing?.status === 'PRESENT') {
       res.json({
         success: true,
         message: 'Attendance already marked',
-        attendee: serializer.attendanceSession(autoStopped, [existing]).attendees[0],
-        session: serializer.attendanceSession(autoStopped, autoStopped.attendees),
+        attendee: (await serializeForViewer(req, autoStopped, [existing])).attendees[0],
+        session: await serializeForViewer(req, autoStopped, autoStopped.attendees),
       });
       return;
     }
@@ -617,7 +642,7 @@ attendanceRouter.post(
       studentId,
       studentName: user.name,
       timestamp: nowTime(),
-      qrCode: payload.qrCode,
+      qrCode: null,
       verified: true,
       status: 'PRESENT',
       mode: 'QR',
@@ -627,16 +652,16 @@ attendanceRouter.post(
       userId: user.id,
     };
 
-    const attendee = await prisma.attendanceRecord.upsert({
-      where: {
-        sessionId_studentId: {
-          sessionId: id,
-          studentId,
-        },
-      },
-      update: data,
-      create: { sessionId: id, ...data },
+    const attendee = existing ?? await prisma.attendanceRecord.create({
+      data: { sessionId: id, ...data },
+    }).catch(async (error: unknown) => {
+      if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'P2002') throw error;
+      return prisma.attendanceRecord.findUniqueOrThrow({ where: { sessionId_studentId: { sessionId: id, studentId } } });
     });
+
+    if (attendee.mode === 'MANUAL') {
+      throw new HttpError(409, 'Faculty has already recorded attendance for this class. Contact your faculty for a correction.');
+    }
 
     const updated = await prisma.attendanceSession.findUnique({
       where: { id },
@@ -645,8 +670,8 @@ attendanceRouter.post(
 
     res.json({
       success: true,
-      attendee: serializer.attendanceSession(autoStopped, [attendee]).attendees[0],
-      session: updated ? serializer.attendanceSession(updated, updated.attendees) : undefined,
+      attendee: (await serializeForViewer(req, autoStopped, [attendee])).attendees[0],
+      session: updated ? await serializeForViewer(req, updated, updated.attendees) : undefined,
     });
   }),
 );
@@ -719,7 +744,7 @@ attendanceRouter.post(
     });
 
     if (!updated) throw new HttpError(404, 'Attendance session not found');
-    res.json(serializer.attendanceSession(updated, updated.attendees));
+    res.json(await serializeForViewer(req, updated, updated.attendees));
   }),
 );
 
@@ -731,6 +756,6 @@ attendanceRouter.get(
     for (const session of sessions) {
       normalizedSessions.push(await autoStopSessionIfScheduledEndPassed(session) as AttendanceSessionWithRecords);
     }
-    res.json(normalizedSessions.map((session) => serializer.attendanceSession(session, session.attendees)));
+    res.json(await Promise.all(normalizedSessions.map((session) => serializeForViewer(req, session, session.attendees))));
   }),
 );

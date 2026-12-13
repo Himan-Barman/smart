@@ -46,3 +46,10 @@ export const admissionRateLimiter = createJsonRateLimiter({
   max: 8,
   clientMessage: 'Too many applications from this connection. Please try again later.',
 });
+
+export const attendanceScanRateLimiter = createJsonRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => req.auth!.userId,
+  clientMessage: 'Too many QR scans. Please wait a minute and try again.',
+});

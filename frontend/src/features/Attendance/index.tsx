@@ -865,7 +865,7 @@ const TeacherAttendanceView: React.FC = () => {
               </div>
 
               <div className="attendance-qr-frame">
-                <QRCodeSVG value={activeSession.currentQR} size={228} level="H" />
+                {activeSession.currentQR ? <QRCodeSVG value={activeSession.currentQR} size={228} level="H" /> : <span>Syncing QR…</span>}
               </div>
 
               <div className="attendance-qr-timer">
@@ -931,7 +931,7 @@ const TeacherAttendanceView: React.FC = () => {
               <div className="attendance-panel__head-left">
                 <h3>Start QR Attendance</h3>
                 <span className="attendance-panel__head-sub">
-                  Pick a class slot to launch a rotating {QR_REFRESH_SECONDS}s encrypted QR session
+                  Pick a class slot to launch a rotating {QR_REFRESH_SECONDS}s QR session
                 </span>
               </div>
               {todaySlots.length > 0 && teacherSlots.length > todaySlots.length ? (

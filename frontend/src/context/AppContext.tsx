@@ -855,7 +855,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           ...attendanceSession,
           currentQR: qr,
           qrExpiresAt: new Date(Date.now() + 10_000).toISOString(),
-          qrHistory: [...attendanceSession.qrHistory, qr],
+          qrHistory: [...(attendanceSession.qrHistory ?? []), qr],
         };
         setAttendanceSession(next);
         return next;

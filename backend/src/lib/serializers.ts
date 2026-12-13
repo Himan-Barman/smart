@@ -19,6 +19,7 @@ import type {
   User,
 } from '@prisma/client';
 import { bookingTargetLabel, bookingTargetRoleToClient } from './booking-targeting.js';
+import { normalizeDepartmentKey } from './department-matching.js';
 import { mapper } from './mappers.js';
 import { noticeTargetLabel, noticeTargetRoleToClient } from './notice-targeting.js';
 
@@ -207,7 +208,15 @@ export const serializer = {
     };
   },
 
-  attendanceSession(session: AttendanceSession, attendees: AttendanceRecord[]) {
+  attendanceSession(
+    session: AttendanceSession,
+    attendees: AttendanceRecord[],
+    viewer: { role: 'admin' | 'teacher' | 'student'; userId: string; studentId?: string },
+  ) {
+    const visibleAttendees = viewer.role === 'student'
+      ? attendees.filter((record) => record.userId === viewer.userId ||
+          (viewer.studentId && normalizeDepartmentKey(record.studentId) === normalizeDepartmentKey(viewer.studentId)))
+      : attendees;
     return {
       id: session.id,
       courseName: session.courseName,
@@ -222,16 +231,14 @@ export const serializer = {
       date: mapper.date(session.date),
       startTime: session.startTime,
       duration: session.duration,
-      currentQR: session.currentQR,
+      ...(viewer.role === 'student' ? {} : { currentQR: session.currentQR }),
       qrExpiresAt: session.qrExpiresAt?.toISOString() ?? undefined,
-      qrHistory: toSubjectList(session.qrHistory) ?? [],
-      attendees: attendees.map((attendee) => ({
+      attendees: visibleAttendees.map((attendee) => ({
         id: attendee.id,
         sessionId: attendee.sessionId,
         studentId: attendee.studentId,
         studentName: attendee.studentName,
         timestamp: attendee.timestamp,
-        qrCode: attendee.qrCode ?? undefined,
         verified: attendee.verified,
         status: lowerOr(attendee.status, 'PRESENT') as 'present' | 'absent',
         mode: lowerOr(attendee.mode, 'QR') as 'qr' | 'manual',

@@ -118,6 +118,59 @@ try {
   await call(`/fees/${invoice.id}/settle`, { actor: student, method: 'POST', body: { paymentReference: `smoke-${unique}` }, expected: 403 });
   assert((await call(`/fees/${invoice.id}/settle`, { actor: admin, method: 'POST', body: { paymentReference: `smoke-${unique}` }, expected: 200 })).data.receiptNo);
 
+  const classDay = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'long' }).format(new Date());
+  const otherDay = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].find((day) => day !== classDay);
+  const wrongDaySlot = await prisma.scheduleSlot.create({ data: { id: `smoke-att-wrong-${unique}`, day: otherDay.toUpperCase(), startTime: '09:00', endTime: '10:00', subject: 'Data Structures', courseCode: 'CS301', faculty: visitingTeacher.id, facultyId: visitingTeacher.id, room: 'A101', type: 'LECTURE', department: cse.name, semester: 4, course: cse.course } });
+  await call('/attendance/session/start', { actor: visitingTeacher, method: 'POST', body: { scheduleId: wrongDaySlot.id, mode: 'qr' }, expected: 400 });
+
+  const campusClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  const [campusHour, campusMinute] = campusClock.split(':').map(Number);
+  const minuteOfDay = campusHour * 60 + campusMinute;
+  if (minuteOfDay < 23 * 60 + 56) {
+    const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    const currentSlot = await prisma.scheduleSlot.create({ data: { id: `smoke-att-now-${unique}`, day: classDay.toUpperCase(), startTime: hhmm(minuteOfDay), endTime: hhmm(minuteOfDay + 3), subject: 'Algorithms', courseCode: 'CS302', faculty: visitingTeacher.id, facultyId: visitingTeacher.id, room: 'A102', type: 'LECTURE', department: cse.name, semester: 4, course: cse.course } });
+    const firstStart = (await call('/attendance/session/start', { actor: visitingTeacher, method: 'POST', body: { scheduleId: currentSlot.id, mode: 'qr' }, expected: 201 })).data;
+    const retryStart = (await call('/attendance/session/start', { actor: visitingTeacher, method: 'POST', body: { scheduleId: currentSlot.id, mode: 'qr' }, expected: 200 })).data;
+    assert.equal(retryStart.id, firstStart.id);
+    await call('/attendance/session/start', { actor: visitingTeacher, method: 'POST', body: { scheduleId: currentSlot.id, mode: 'manual' }, expected: 409 });
+    await call(`/attendance/session/${firstStart.id}/stop`, { actor: visitingTeacher, method: 'POST', expected: 200 });
+  }
+
+  const attendanceId = randomUUID();
+  const liveQr = `SMARTCAMPUS|ATT|${attendanceId}|${Date.now()}|${randomUUID()}`;
+  await prisma.attendanceSession.create({ data: { id: attendanceId, courseName: 'Data Structures', courseCode: 'CS301', faculty: visitingTeacher.id, facultyId: visitingTeacher.id, department: cse.name, semester: 4, course: cse.course, mode: 'QR', date: new Date(), startTime: '09:00', currentQR: liveQr, qrHistory: liveQr, qrExpiresAt: new Date(Date.now() + 10_000), isActive: true, room: 'A101', startedById: visitingTeacher.id } });
+  const studentTwo = await createUser(`smoke-peer-${unique}`, 'STUDENT', cse.name, 4);
+  const studentBootstrap = (await call('/app/bootstrap', { actor: student, expected: 200 })).data;
+  assert.equal(studentBootstrap.attendanceSession.id, attendanceId);
+  assert.equal(studentBootstrap.attendanceSession.currentQR, undefined);
+  assert.equal(studentBootstrap.attendanceSession.qrHistory, undefined);
+  const studentActive = (await call('/attendance/session/active', { actor: student, expected: 200 })).data;
+  assert.equal(studentActive.currentQR, undefined);
+  assert.equal(studentActive.qrHistory, undefined);
+  assert.deepEqual(studentActive.attendees, []);
+  const studentSessions = (await call('/attendance/sessions', { actor: student, expected: 200 })).data;
+  assert.equal(studentSessions.find((entry) => entry.id === attendanceId).currentQR, undefined);
+  assert.equal(studentSessions.find((entry) => entry.id === attendanceId).qrHistory, undefined);
+  await call(`/attendance/session/${attendanceId}/refresh`, { actor: teacher, method: 'POST', expected: 403 });
+  await call(`/attendance/session/${attendanceId}/stop`, { actor: teacher, method: 'POST', expected: 403 });
+  await call(`/attendance/session/${attendanceId}/mark`, { actor: outsider, method: 'POST', body: { qrCode: liveQr }, expected: 403 });
+  await call(`/attendance/session/${attendanceId}/mark`, { actor: student, method: 'POST', body: { qrCode: 'forged' }, expected: 400 });
+  const checkedIn = (await call(`/attendance/session/${attendanceId}/mark`, { actor: student, method: 'POST', body: { qrCode: liveQr }, expected: 200 })).data;
+  assert.equal(checkedIn.attendee.status, 'present');
+  assert.equal(checkedIn.attendee.qrCode, undefined);
+  assert.equal(checkedIn.session.currentQR, undefined);
+  assert.equal((await call(`/attendance/session/${attendanceId}/mark`, { actor: student, method: 'POST', body: { qrCode: liveQr }, expected: 200 })).data.message, 'Attendance already marked');
+  assert.equal((await prisma.attendanceRecord.findUnique({ where: { sessionId_studentId: { sessionId: attendanceId, studentId: student.id } } })).qrCode, null);
+  const peerActive = (await call('/attendance/session/active', { actor: studentTwo, expected: 200 })).data;
+  assert.deepEqual(peerActive.attendees, []);
+  await prisma.attendanceRecord.create({ data: { sessionId: attendanceId, studentId: studentTwo.id, studentName: studentTwo.id, timestamp: '09:00', status: 'ABSENT', mode: 'MANUAL', userId: studentTwo.id } });
+  await call(`/attendance/session/${attendanceId}/mark`, { actor: studentTwo, method: 'POST', body: { qrCode: liveQr }, expected: 409 });
+  assert.equal((await prisma.attendanceRecord.findUnique({ where: { sessionId_studentId: { sessionId: attendanceId, studentId: studentTwo.id } } })).status, 'ABSENT');
+  const studentAfter = (await call('/attendance/session/active', { actor: student, expected: 200 })).data;
+  assert.equal(studentAfter.attendees.length, 1);
+  assert.equal(studentAfter.attendees[0].studentId, student.id);
+  await call(`/attendance/session/${attendanceId}/stop`, { actor: visitingTeacher, method: 'POST', expected: 200 });
+
   await call('/profile/me', { actor: student, method: 'PATCH', body: { email: 'unverified@example.com' }, expected: 403 });
   await prisma.authSession.update({ where: { id: student.sessionId }, data: { revokedAt: new Date() } });
   await call('/academic/bootstrap', { actor: student, expected: 401 });
