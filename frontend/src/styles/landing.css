@@ -72,7 +72,6 @@
 }
 .campus-hero__copy > p { max-width: 510px; font-size: 17px; line-height: 1.7; }
 .campus-hero__actions { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 30px; }
-.campus-hero__note { display: flex; align-items: center; gap: 8px; margin-top: 27px; color: #708078; font-size: 12px; }
 .campus-hero__visual {
   position: relative; height: min(40vw, 590px); min-height: 460px; overflow: hidden;
   border-radius: 118px 18px 18px 18px; background: #d9e2d7; box-shadow: 0 22px 60px #1c38221a;

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, CheckCircle2,
   ChevronDown, ClipboardList, GraduationCap, Mail, Menu, MessageCircle,
-  Search, Send, ShieldCheck, Sparkles, Users, X,
+  Search, Send, Sparkles, Users, X,
 } from 'lucide-react';
 import { api } from '../api';
 import type { AdmissionProgram } from '../api/admissions';
@@ -153,7 +153,6 @@ export default function LandingPage() {
               <button type="button" className="campus-button campus-button--large" onClick={() => apply()}>Apply for admission <ArrowRight size={18} /></button>
               <a className="campus-button campus-button--outline" href="#programs">Explore programs <ArrowRight size={17} /></a>
             </div>
-            <div className="campus-hero__note"><ShieldCheck size={16} /> Student project · Check official admission requirements before applying</div>
           </div>
           <div className="campus-hero__visual">
             <img src={campusImage} alt="Illustration representing students and a contemporary learning space" fetchPriority="high" width="1536" height="1024" />
