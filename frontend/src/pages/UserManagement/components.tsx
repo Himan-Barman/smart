@@ -118,7 +118,7 @@ export const Pagination: React.FC<PaginationProps> = ({ page, totalPages, total,
 };
 
 /* ── View Profile Drawer ── */
-export const ProfileDrawer: React.FC<{ person: RegisteredPerson; onClose: () => void }> = ({ person, onClose }) => (
+export const ProfileDrawer: React.FC<{ person: RegisteredPerson; departments: Department[]; onClose: () => void }> = ({ person, departments, onClose }) => (
   <>
     <div className="um-actions-backdrop" style={{background:'rgba(0,0,0,0.2)',zIndex:199}} onClick={onClose}/>
     <div className="um-profile-drawer">
@@ -139,6 +139,7 @@ export const ProfileDrawer: React.FC<{ person: RegisteredPerson; onClose: () => 
           {person.course && <div className="um-profile-detail"><span className="um-profile-detail__label">Course</span><span className="um-profile-detail__value">{person.course}</span></div>}
           {person.phone && <div className="um-profile-detail"><span className="um-profile-detail__label">Phone</span><span className="um-profile-detail__value">{person.phone}</span></div>}
           <div className="um-profile-detail"><span className="um-profile-detail__label">Added On</span><span className="um-profile-detail__value">{formatDate(person.createdAt)}</span></div>
+          {person.role === 'teacher' ? <div className="um-profile-detail"><span className="um-profile-detail__label">Teaching</span><span className="um-profile-detail__value">{departments.flatMap((department) => department.semesters.flatMap((semester) => semester.subjects.filter((subject) => subject.facultyPersonId === person.id).map((subject) => `${subject.code} · ${department.code} Sem ${semester.semester}`))).join(', ') || 'No subjects assigned yet'}</span></div> : null}
         </div>
       </div>
     </div>
@@ -176,7 +177,6 @@ export const AddUserModal: React.FC<{
     semester: initialPerson?.semester ? String(initialPerson.semester) : '',
     course: initialPerson?.course ?? '',
     phone: initialPerson?.phone ?? '',
-    subjects: initialPerson?.subjects?.join(', ') ?? '',
   });
   const [localError, setLocalError] = useState('');
   const emailLocalPart = f.email.toLowerCase().endsWith(emailDomain)
@@ -246,7 +246,6 @@ export const AddUserModal: React.FC<{
         course: selectedDepartment.course,
       } : {
         employeeId: initialPerson?.employeeId ?? identifier,
-        subjects: f.subjects ? f.subjects.split(',').map(s => s.trim()).filter(Boolean) : undefined,
       }),
     };
     onSubmit(person);
@@ -301,7 +300,7 @@ export const AddUserModal: React.FC<{
               </div>
             </div>
             {f.role==='student' && <div className="form-group"><label htmlFor="um-user-semester">Semester <span className="um-user-modal__optional">Optional</span></label><input id="um-user-semester" type="number" min="1" max={selectedDepartment?.totalSemesters ?? 16} placeholder="Select semester" value={f.semester} onChange={e => setF(v=>({...v,semester:e.target.value}))}/></div>}
-            {f.role==='teacher' && <div className="form-group"><label htmlFor="um-user-subjects">Subjects <span className="um-user-modal__optional">Optional</span></label><input id="um-user-subjects" placeholder="Separate subjects with commas" value={f.subjects} onChange={e => setF(v=>({...v,subjects:e.target.value}))}/></div>}
+            {f.role==='teacher' && <div className="form-group"><label>Teaching subjects</label><small>Assign semester subjects to this faculty member in Courses → Edit department.</small></div>}
           </div>
           {f.role==='student' && selectedDepartment && <div className="um-user-modal__course"><BookOpen size={16} aria-hidden="true"/><span>Course</span><strong>{selectedDepartment.course}</strong></div>}
           </div>

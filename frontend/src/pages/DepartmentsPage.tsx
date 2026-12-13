@@ -19,7 +19,7 @@ import {
 import { useApp, useBreadcrumbs, type NavTrailStep } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { courseCategories } from '../data/coursesData';
-import type { Department, DepartmentPayload, DepartmentSubject } from '../types';
+import type { Department, DepartmentPayload, DepartmentSubject, RegisteredPerson } from '../types';
 import {
   Button,
   ConfirmDialog,
@@ -96,7 +96,7 @@ const formToPayload = (form: DepartmentForm): DepartmentPayload => ({
   hod: form.hod.trim(),
   semesters: form.semesters.map((semester) => ({
     semester: semester.semester,
-    subjects: semester.subjects.map(({ draftId: _draftId, ...subject }) => ({
+    subjects: semester.subjects.map(({ draftId: _draftId, facultyName: _facultyName, ...subject }) => ({
       ...subject,
       name: subject.name.trim(),
       code: subject.code.trim().toUpperCase(),
@@ -117,11 +117,12 @@ const DepartmentEditorSheet: React.FC<{
   open: boolean;
   mode: 'add' | 'edit';
   initialDepartment?: Department;
+  faculty: RegisteredPerson[];
   saving: boolean;
   error: string;
   onClose: () => void;
   onSave: (payload: DepartmentPayload) => Promise<void>;
-}> = ({ open, mode, initialDepartment, saving, error, onClose, onSave }) => {
+}> = ({ open, mode, initialDepartment, faculty, saving, error, onClose, onSave }) => {
   const [form, setForm] = useState<DepartmentForm>(() =>
     initialDepartment ? formFromDepartment(initialDepartment) : emptyForm(),
   );
@@ -131,6 +132,19 @@ const DepartmentEditorSheet: React.FC<{
 
   const activeError = localError || error;
   const subjectCount = form.semesters.reduce((sum, semester) => sum + semester.subjects.length, 0);
+  const assignedCount = form.semesters.reduce((sum, semester) => sum + semester.subjects.filter((subject) => subject.facultyPersonId).length, 0);
+  const facultyOptions = useMemo(() => faculty.filter((person) => person.role === 'teacher').sort((a, b) =>
+    Number(b.department === form.name) - Number(a.department === form.name) || a.name.localeCompare(b.name),
+  ), [faculty, form.name]);
+
+  const assignFaculty = (semesterNumber: number, draftId: string, facultyPersonId: string) => {
+    const person = facultyOptions.find((candidate) => candidate.id === facultyPersonId);
+    setForm((current) => ({ ...current, semesters: current.semesters.map((semester) =>
+      semester.semester === semesterNumber ? { ...semester, subjects: semester.subjects.map((subject) =>
+        subject.draftId === draftId ? { ...subject, facultyPersonId: person?.id ?? null, facultyName: person?.name ?? null } : subject,
+      ) } : semester,
+    ) }));
+  };
 
   const updateTotalSemesters = (count: number) => {
     const safeCount = Math.max(1, Math.min(16, count || 1));
@@ -219,7 +233,7 @@ const DepartmentEditorSheet: React.FC<{
       onClose={() => { if (!saving) onClose(); }}
       variant="sheet"
       title={mode === 'edit' ? 'Edit Department & Curriculum' : 'Add Academic Department'}
-      subtitle="Manage the academic record and its public program profile."
+      subtitle={`${assignedCount} of ${subjectCount} subjects have teaching faculty assigned.`}
       icon={<Building2 size={18} />}
       footer={
         <>
@@ -319,7 +333,7 @@ const DepartmentEditorSheet: React.FC<{
                     <span>Semester {semester.semester}</span>
                   </div>
                   <div className="crs-sem__right">
-                    <span>{semester.subjects.length} subjects</span>
+                    <span>{semester.subjects.filter((subject) => subject.facultyPersonId).length}/{semester.subjects.length} assigned</span>
                   </div>
                 </button>
 
@@ -333,12 +347,25 @@ const DepartmentEditorSheet: React.FC<{
                           code: subject.code,
                           credits: subject.credits,
                           type: subject.type,
+                          facultyName: subject.facultyName,
                         }))}
                         onRemove={(draftId) => removeSubject(semester.semester, draftId)}
                       />
                     ) : (
                       <p className="crs-sem__empty">No subjects in Semester {semester.semester} yet.</p>
                     )}
+
+                    {semester.subjects.length > 0 ? <div className="crs-faculty-assignments">
+                      <div className="crs-faculty-assignments__heading"><strong>Teaching faculty</strong><span>Choose from all registered faculty</span></div>
+                      {semester.subjects.map((subject) => <label className="crs-faculty-assignment" key={subject.draftId}>
+                        <span><strong>{subject.name}</strong><small>{subject.code}</small></span>
+                        <select value={subject.facultyPersonId ?? ''} onChange={(event) => assignFaculty(semester.semester, subject.draftId, event.target.value)} aria-label={`Faculty for ${subject.name}, semester ${semester.semester}`}>
+                          <option value="">Unassigned</option>
+                          {facultyOptions.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.department}</option>)}
+                        </select>
+                      </label>)}
+                      {facultyOptions.length === 0 ? <p className="crs-faculty-assignments__empty">Add faculty in Users before assigning subjects.</p> : null}
+                    </div> : null}
 
                     <div className="crs-sub-form">
                       <Input
@@ -412,7 +439,7 @@ const DepartmentsPage: React.FC = () => {
     setSelectedDepartmentId,
     setSelectedCourseKey,
   } = useApp();
-  const { currentUser } = useAuth();
+  const { currentUser, registeredPersons } = useAuth();
   const isAdmin = currentUser?.role === 'admin';
 
   const [activeTab, setActiveTab] = useState<CoursesViewTab>('departments');
@@ -979,6 +1006,7 @@ const DepartmentsPage: React.FC = () => {
                         code: subject.code,
                         credits: subject.credits,
                         type: subject.type,
+                        facultyName: subject.facultyName,
                       }))}
                     />
                   )}
@@ -1007,6 +1035,7 @@ const DepartmentsPage: React.FC = () => {
           open={Boolean(showEditor)}
           mode={showEditor.mode}
           initialDepartment={showEditor.department}
+          faculty={registeredPersons}
           saving={saving}
           error={error}
           onClose={() => setShowEditor(null)}

@@ -106,8 +106,5 @@ export const findScheduleForUser = async (userId: string, authRole: AuthRole) =>
     .filter((value): value is string => Boolean(value))
     .map(normalizeDepartmentKey);
 
-  return slots.filter((slot) =>
-    departmentsMatch(departments, slot.department, user.department) ||
-    teacherIds.includes(normalizeDepartmentKey(slot.facultyId)),
-  );
+  return slots.filter((slot) => teacherIds.includes(normalizeDepartmentKey(slot.facultyId)));
 };

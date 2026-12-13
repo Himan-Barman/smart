@@ -16,7 +16,7 @@ const getDepartmentList = async () => {
     include: {
       semesters: {
         include: {
-          subjects: true,
+          subjects: { include: { facultyPerson: { select: { name: true } } } },
         },
       },
     },
@@ -39,6 +39,7 @@ const departmentSubjectSchema = z.object({
   code: z.string().min(1),
   credits: z.number().int().min(1).max(10),
   type: z.enum(['core', 'elective', 'lab', 'project']),
+  facultyPersonId: z.string().trim().min(1).nullable().optional(),
 });
 
 const departmentSemesterSchema = z.object({
@@ -119,6 +120,13 @@ const assertDepartmentStructure = (payload: Pick<DepartmentPayload, 'totalSemest
   }
 };
 
+const assertAssignableFaculty = async (semesters: DepartmentPayload['semesters']): Promise<void> => {
+  const ids = [...new Set(semesters?.flatMap((semester) => semester.subjects.map((subject) => subject.facultyPersonId).filter((id): id is string => Boolean(id))) ?? [])];
+  if (ids.length === 0) return;
+  const faculty = await prisma.registeredPerson.findMany({ where: { id: { in: ids }, role: { in: ['TEACHER', 'teacher'] } }, select: { id: true } });
+  if (faculty.length !== ids.length) throw new HttpError(400, 'Choose faculty members from the registered faculty directory.');
+};
+
 const semesterCreateData = (semesters: DepartmentPayload['semesters']) => (
   semesters?.map((semester) => ({
     semester: semester.semester,
@@ -128,6 +136,7 @@ const semesterCreateData = (semesters: DepartmentPayload['semesters']) => (
         code: subject.code,
         credits: subject.credits,
         type: mapper.subjectTypeFromClient(subject.type),
+        facultyPersonId: subject.facultyPersonId ?? null,
       })),
     },
   })) ?? []
@@ -139,6 +148,7 @@ departmentRouter.post(
   asyncHandler(async (req, res) => {
     const payload = normalizeDepartmentPayload(departmentSchema.parse(req.body));
     assertDepartmentStructure(payload);
+    await assertAssignableFaculty(payload.semesters);
 
     const existing = await prisma.department.findUnique({ where: { code: payload.code } });
     if (existing) {
@@ -189,6 +199,7 @@ departmentRouter.patch(
       totalSemesters: nextTotalSemesters,
       semesters: payload.semesters,
     });
+    await assertAssignableFaculty(payload.semesters);
 
     if (payload.totalSemesters && payload.totalSemesters < existing.totalSemesters) {
       const [userBeyondLimit, scheduleBeyondLimit] = await Promise.all([
@@ -201,6 +212,46 @@ departmentRouter.patch(
       ]);
       if (userBeyondLimit + scheduleBeyondLimit > 0) {
         throw new HttpError(409, 'Cannot reduce semesters while users or schedules exist above the new limit.');
+      }
+    }
+
+    const scheduleUpdates: Array<{ id: string; facultyId: string; faculty: string }> = [];
+    if (payload.semesters !== undefined) {
+      const subjects = new Map<string, { facultyPersonId?: string | null }>(payload.semesters.flatMap((semester) =>
+        semester.subjects.map((subject) => [`${semester.semester}:${subject.code.toUpperCase()}`, subject] as const),
+      ));
+      const ids = [...new Set(payload.semesters.flatMap((semester) => semester.subjects.map((subject) => subject.facultyPersonId).filter((value): value is string => Boolean(value))))];
+      const [slots, allSlots, faculty, currentSemesters] = await Promise.all([
+        prisma.scheduleSlot.findMany({ where: { department: existing.name } }),
+        prisma.scheduleSlot.findMany(),
+        prisma.registeredPerson.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
+        prisma.departmentSemester.findMany({ where: { departmentId: id }, include: { subjects: true } }),
+      ]);
+      const facultyNames = new Map(faculty.map((person) => [person.id, person.name]));
+      const currentSubjects = new Map<string, { facultyPersonId?: string | null }>(currentSemesters.flatMap((semester) =>
+        semester.subjects.map((subject) => [`${semester.semester}:${subject.code.toUpperCase()}`, subject] as const),
+      ));
+      for (const slot of slots) {
+        const key = `${slot.semester}:${slot.courseCode.toUpperCase()}`;
+        const subject = subjects.get(key);
+        if (!subject) throw new HttpError(409, `Keep ${slot.courseCode} in the curriculum while timetable classes use it.`);
+        if (!subject.facultyPersonId) {
+          if (currentSubjects.get(key)?.facultyPersonId) throw new HttpError(409, `Remove timetable classes for ${slot.courseCode} before unassigning its faculty.`);
+          continue;
+        }
+        if (slot.facultyId === subject.facultyPersonId) continue;
+        scheduleUpdates.push({ id: slot.id, facultyId: subject.facultyPersonId, faculty: facultyNames.get(subject.facultyPersonId)! });
+      }
+      const replacements = new Map(scheduleUpdates.map((slot) => [slot.id, slot]));
+      for (const slot of slots) {
+        const replacement = replacements.get(slot.id);
+        if (!replacement) continue;
+        const overlapping = allSlots.find((other) =>
+          other.id !== slot.id && other.day === slot.day &&
+          (replacements.get(other.id)?.facultyId ?? other.facultyId) === replacement.facultyId &&
+          slot.startTime < other.endTime && other.startTime < slot.endTime,
+        );
+        if (overlapping) throw new HttpError(409, `${replacement.faculty} already has a class on ${slot.day} at ${overlapping.startTime}-${overlapping.endTime}.`);
       }
     }
 
@@ -229,6 +280,10 @@ departmentRouter.patch(
             },
           });
         }
+      }
+
+      for (const slot of scheduleUpdates) {
+        await tx.scheduleSlot.update({ where: { id: slot.id }, data: { facultyId: slot.facultyId, faculty: slot.faculty } });
       }
 
       return department;

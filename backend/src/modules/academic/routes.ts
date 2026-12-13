@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../../lib/async-handler.js';
-import { canReadAcademicGroup, assertAcademicManager, assertAssignmentOwner, type AcademicPrincipal } from '../../lib/academic-access.js';
+import { canReadAcademicGroup, assertAcademicManager, type AcademicPrincipal } from '../../lib/academic-access.js';
 import { departmentsMatch } from '../../lib/department-matching.js';
 import { HttpError } from '../../lib/errors.js';
 import { prisma } from '../../lib/prisma.js';
@@ -31,7 +31,7 @@ const gradeFor = (total: number): { grade: string; gradePoints: number } => {
 const scopeFor = async (userId: string, role: AcademicPrincipal['role']) => {
   const [user, departments] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, role: true, department: true, semester: true, course: true, enrollmentNo: true, employeeId: true, registeredPersonId: true } }),
-    prisma.department.findMany({ select: { id: true, name: true, code: true, course: true, semesters: { select: { semester: true, subjects: { select: { code: true, name: true, credits: true } } } } } }),
+    prisma.department.findMany({ select: { id: true, name: true, code: true, course: true, semesters: { select: { semester: true, subjects: { select: { code: true, name: true, credits: true, facultyPersonId: true, facultyPerson: { select: { name: true } } } } } } } }),
   ]);
   if (!user) throw new HttpError(401, 'Account not found');
   return { user: { ...user, role }, departments, principal: { id: user.id, role, department: user.department, semester: user.semester } };
@@ -55,6 +55,11 @@ const assertAssignedFaculty = async (
   record: { department: string; semester: number; courseCode: string },
 ): Promise<void> => {
   if (scope.principal.role === 'admin') return;
+  const { subject } = assignedSubject(scope.departments, record.department, record.semester, record.courseCode);
+  if (subject.facultyPersonId) {
+    if (subject.facultyPersonId === scope.user.id || subject.facultyPersonId === scope.user.registeredPersonId) return;
+    throw new HttpError(403, 'This subject is assigned to another faculty member');
+  }
   assertAcademicManager(scope.principal, record, scope.departments);
   const facultyIds = [scope.user.id, scope.user.employeeId].filter((id): id is string => Boolean(id));
   const slots = await prisma.scheduleSlot.findMany({
@@ -111,8 +116,18 @@ academicRouter.get('/bootstrap', asyncHandler(async (req, res) => {
     principal.role === 'teacher' ? prisma.scheduleSlot.findMany({ where: { facultyId: { in: [user.id, user.employeeId].filter((id): id is string => Boolean(id)) } }, select: { courseCode: true, semester: true, department: true } }) : Promise.resolve([]),
   ]);
 
+  const teachingSubjectFor = (record: { department: string; semester: number; courseCode: string }) =>
+    departments.find((department) => departmentsMatch(departments, department.name, record.department))
+      ?.semesters.find((semester) => semester.semester === record.semester)
+      ?.subjects.find((subject) => subject.code.toUpperCase() === record.courseCode.toUpperCase());
+  const canTeachRecord = (record: { department: string; semester: number; courseCode: string }) => {
+    const assignedId = teachingSubjectFor(record)?.facultyPersonId;
+    if (assignedId) return assignedId === (user.registeredPersonId ?? user.id);
+    return facultySlots.some((slot) => slot.courseCode === record.courseCode && slot.semester === record.semester && departmentsMatch(departments, slot.department, record.department));
+  };
+
   const visibleAssignments = assignments
-    .filter((item) => canReadAcademicGroup(principal, item, departments) && (principal.role !== 'teacher' || item.facultyId === user.id))
+    .filter((item) => principal.role === 'teacher' ? canTeachRecord(item) : canReadAcademicGroup(principal, item, departments))
     .map((item) => {
       const eligible = principal.role === 'student'
         ? [{ id: user.id, name: user.name, enrollmentNo: user.enrollmentNo ?? '', department: user.department, semester: user.semester }]
@@ -122,17 +137,24 @@ academicRouter.get('/bootstrap', asyncHandler(async (req, res) => {
         const submitted = item.submissions.find((entry) => entry.studentId === accountId);
         return submitted ? mapSubmission(submitted) : { studentId: accountId ?? person.id, studentName: person.name, enrollmentNo: person.enrollmentNo ?? '', status: 'pending' };
       });
-      return { id: item.id, courseCode: item.courseCode, courseName: item.courseName, department: item.department, semester: item.semester, title: item.title, description: item.description, dueDate: dateText(item.dueDate), maxMarks: item.maxMarks, facultyName: item.facultyName, facultyId: item.facultyId, status: item.status.toLowerCase(), submissions };
+      const currentFaculty = teachingSubjectFor(item);
+      return { id: item.id, courseCode: item.courseCode, courseName: item.courseName, department: item.department, semester: item.semester, title: item.title, description: item.description, dueDate: dateText(item.dueDate), maxMarks: item.maxMarks, facultyName: currentFaculty?.facultyPerson?.name ?? item.facultyName, facultyId: currentFaculty?.facultyPersonId ?? item.facultyId, status: item.status.toLowerCase(), submissions };
     });
 
   res.json({
     assignments: visibleAssignments,
-    exams: exams.filter((item) => canReadAcademicGroup(principal, item, departments) && (principal.role !== 'teacher' || item.createdById === user.id)).map((item) => ({ id: item.id, courseCode: item.courseCode, courseName: item.courseName, department: item.department, semester: item.semester, examType: item.examType, date: dateText(item.date), startTime: item.startTime, endTime: item.endTime, room: item.room, invigilator: item.invigilator, status: item.status.toLowerCase() })),
+    exams: exams.filter((item) => principal.role === 'teacher' ? canTeachRecord(item) : canReadAcademicGroup(principal, item, departments)).map((item) => ({ id: item.id, courseCode: item.courseCode, courseName: item.courseName, department: item.department, semester: item.semester, examType: item.examType, date: dateText(item.date), startTime: item.startTime, endTime: item.endTime, room: item.room, invigilator: item.invigilator, status: item.status.toLowerCase() })),
     marks: marks.filter((item) => principal.role === 'student'
       ? item.studentId === (user.registeredPersonId ?? user.id) && item.status === 'PUBLISHED'
-      : canReadAcademicGroup(principal, item, departments) && (principal.role !== 'teacher' || facultySlots.some((slot) => slot.courseCode === item.courseCode && slot.semester === item.semester && departmentsMatch(departments, slot.department, item.department))))
+      : principal.role === 'teacher'
+        ? canTeachRecord(item)
+        : canReadAcademicGroup(principal, item, departments))
       .map((item) => ({ id: item.id, studentId: item.studentId, studentName: item.studentName, enrollmentNo: item.enrollmentNo, department: item.department, semester: item.semester, courseCode: item.courseCode, courseName: item.courseName, credits: item.credits, internalMarks: item.internalMarks, externalMarks: item.externalMarks, totalMarks: item.totalMarks, grade: item.grade, gradePoints: item.gradePoints, status: item.status.toLowerCase() })),
-    roster: roster.filter((person) => principal.role === 'admin' || departmentsMatch(departments, person.department, user.department)).map((person) => ({ id: person.id, name: person.name, email: person.email, department: person.department, enrollmentNo: person.enrollmentNo, semester: person.semester, course: person.course, hasAccount: Boolean(person.user) })),
+    roster: roster.filter((person) => principal.role === 'admin' || (principal.role === 'teacher' && departments.some((department) =>
+      departmentsMatch(departments, department.name, person.department) && department.semesters.some((semester) =>
+        semester.semester === person.semester && semester.subjects.some((subject) => canTeachRecord({ department: department.name, semester: semester.semester, courseCode: subject.code })),
+      ),
+    ))).map((person) => ({ id: person.id, name: person.name, email: person.email, department: person.department, enrollmentNo: person.enrollmentNo, semester: person.semester, course: person.course, hasAccount: Boolean(person.user) })),
   });
 }));
 
@@ -164,8 +186,8 @@ academicRouter.patch('/assignments/:id/submissions/:studentId/grade', requireRol
   const input = z.object({ marks: z.number().int().min(0), feedback: z.string().trim().max(5000) }).parse(req.body);
   const assignment = await prisma.academicAssignment.findUnique({ where: { id: req.params.id } });
   if (!assignment) throw new HttpError(404, 'Assignment not found');
-  const { departments, principal } = await scopeFor(req.auth!.userId, req.auth!.role);
-  assertAssignmentOwner(principal, assignment, departments);
+  const scope = await scopeFor(req.auth!.userId, req.auth!.role);
+  await assertAssignedFaculty(scope, assignment);
   if (input.marks > assignment.maxMarks) throw new HttpError(400, 'Marks exceed the assignment maximum');
   const submission = await prisma.academicSubmission.findUnique({ where: { assignmentId_studentId: { assignmentId: assignment.id, studentId: req.params.studentId } } });
   if (!submission) throw new HttpError(404, 'Submission not found');
@@ -198,9 +220,8 @@ academicRouter.patch('/exams/:id/status', requireRole('admin', 'teacher'), async
   const input = z.object({ status: z.enum(['scheduled', 'completed', 'evaluation_pending']) }).parse(req.body);
   const exam = await prisma.academicExam.findUnique({ where: { id: req.params.id } });
   if (!exam) throw new HttpError(404, 'Exam not found');
-  const { departments, principal } = await scopeFor(req.auth!.userId, req.auth!.role);
-  assertAcademicManager(principal, exam, departments);
-  if (principal.role === 'teacher' && exam.createdById !== principal.id) throw new HttpError(403, 'Only the scheduling faculty can update this exam');
+  const scope = await scopeFor(req.auth!.userId, req.auth!.role);
+  await assertAssignedFaculty(scope, exam);
   await prisma.academicExam.update({ where: { id: exam.id }, data: { status: input.status.toUpperCase() } });
   res.json({ success: true });
 }));

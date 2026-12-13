@@ -275,24 +275,26 @@ export const serializer = {
     };
   },
 
-  departmentSubject(subject: DepartmentSubject) {
+  departmentSubject(subject: DepartmentSubject & { facultyPerson?: { name: string } | null }) {
     return {
       id: subject.id,
       name: subject.name,
       code: subject.code,
       credits: subject.credits,
       type: mapper.subjectTypeToClient(subject.type),
+      facultyPersonId: subject.facultyPersonId,
+      facultyName: subject.facultyPerson?.name ?? null,
     };
   },
 
-  departmentSemester(semester: DepartmentSemester & { subjects: DepartmentSubject[] }) {
+  departmentSemester(semester: DepartmentSemester & { subjects: (DepartmentSubject & { facultyPerson?: { name: string } | null })[] }) {
     return {
       semester: semester.semester,
       subjects: semester.subjects.map((subject) => serializer.departmentSubject(subject)),
     };
   },
 
-  department(department: Department & { semesters: (DepartmentSemester & { subjects: DepartmentSubject[] })[] }) {
+  department(department: Department & { semesters: (DepartmentSemester & { subjects: (DepartmentSubject & { facultyPerson?: { name: string } | null })[] })[] }) {
     return {
       id: department.id,
       name: department.name,

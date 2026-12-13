@@ -32,9 +32,9 @@ export const assertAcademicManager = (
 export const assertAssignmentOwner = (
   user: AcademicPrincipal,
   assignment: { facultyId: string; department: string },
-  departments: DepartmentIdentity[],
+  _departments: DepartmentIdentity[],
 ): void => {
-  assertAcademicManager(user, assignment, departments);
+  if (user.role === 'student') throw new HttpError(403, 'Only faculty can manage this assignment');
   if (user.role === 'teacher' && assignment.facultyId !== user.id) {
     throw new HttpError(403, 'Only the assigned faculty can manage this assignment');
   }

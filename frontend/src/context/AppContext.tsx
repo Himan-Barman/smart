@@ -1034,6 +1034,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           name: dept.name,
           code: dept.code,
           course: dept.course,
+          overview: dept.overview,
+          eligibility: dept.eligibility,
           totalSemesters: dept.totalSemesters,
           hod: dept.hod,
           semesters: (dept.semesters ?? []).map((sem) => ({

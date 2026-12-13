@@ -58,13 +58,13 @@ const AcademicsPage: React.FC = () => {
     const key = currentUser?.department.trim().toLowerCase() ?? '';
     const matching = departments.filter((department) =>
       [department.name, department.code, department.course, `${department.name} (${department.code})`]
-        .some((alias) => alias.toLowerCase() === key));
+        .some((alias) => alias.toLowerCase() === key) || department.semesters.some((semester) => semester.subjects.some((subject) => subject.facultyPersonId === currentUser?.id)));
     const facultyIds = [currentUser?.id, currentUser?.employeeId].filter(Boolean);
     return matching.map((department) => ({
       ...department,
       semesters: department.semesters.map((semester) => ({
         ...semester,
-        subjects: semester.subjects.filter((subject) => schedule.some((slot) =>
+        subjects: semester.subjects.filter((subject) => subject.facultyPersonId === currentUser?.id || schedule.some((slot) =>
           facultyIds.includes(slot.facultyId) && slot.semester === semester.semester && slot.courseCode === subject.code)),
       })).filter((semester) => semester.subjects.length > 0),
     })).filter((department) => department.semesters.length > 0);

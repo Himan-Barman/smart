@@ -135,7 +135,6 @@ const AdminUploadPage: React.FC = () => {
     const sem = row['semester'] || row['Semester'] || '';
     const course = row['course'] || row['Course'] || '';
     const phone = row['phone'] || row['Phone'] || '';
-    const subjects = row['subjects'] || row['Subjects'] || '';
     if (!name || !email) return { error: `Row ${i+1}: Missing name/email` };
     if (!['student','teacher'].includes(role)) return { error: `Row ${i+1}: Invalid role` };
     const department = departmentByLookup.get(normalizeLookup(dept));
@@ -144,7 +143,7 @@ const AdminUploadPage: React.FC = () => {
     if (role === 'teacher' && !emp) return { error: `Row ${i+1}: Missing employee ID` };
     const id = role === 'student' ? enr : emp;
     if (!/^\d{12}$/.test(id)) return { error: `Row ${i+1}: University ID must be exactly 12 digits` };
-    return { person: { id, name, email, role, department: department.name, ...(role === 'student' ? { enrollmentNo: enr, semester: parseInt(sem) || undefined, course: course || department.course } : { employeeId: emp, subjects: subjects ? subjects.split(',').map(s => s.trim()) : undefined }), phone: phone || undefined } };
+    return { person: { id, name, email, role, department: department.name, ...(role === 'student' ? { enrollmentNo: enr, semester: parseInt(sem) || undefined, course: course || department.course } : { employeeId: emp }), phone: phone || undefined } };
   };
 
   const processFile = (rows: Record<string, string>[]) => {
@@ -174,9 +173,9 @@ const AdminUploadPage: React.FC = () => {
     const studentCourse = primaryDepartment?.course ?? 'Course Name';
     const facultyDepartment = secondaryDepartment?.name ?? studentDepartment;
     const csv = [
-      'name,email,role,department,enrollment_no,employee_id,semester,course,phone,subjects',
-      `John Doe,john@uni.edu,student,${studentDepartment},231001102001,,2,${studentCourse},9876543210,`,
-      `Dr. Jane,jane@uni.edu,teacher,${facultyDepartment},,310001100001,,,9876500010,OS DBMS`,
+      'name,email,role,department,enrollment_no,employee_id,semester,course,phone',
+      `John Doe,john@technoindiaeducation.com,student,${studentDepartment},231001102001,,2,${studentCourse},9876543210`,
+      `Dr. Jane,jane@technoindiaeducation.com,teacher,${facultyDepartment},,310001100001,,,9876500010`,
     ].join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'smart_campus_template.csv'; a.click();
   };
@@ -413,7 +412,7 @@ const AdminUploadPage: React.FC = () => {
         itemDetail={bulkDeleteTargets.slice(0, 4).map((person) => person.name).join(', ') + (bulkDeleteTargets.length > 4 ? ` and ${bulkDeleteTargets.length - 4} more` : '')}
         confirmLabel="Delete selected" tone="danger" />
       {deleteTarget && <DeleteModal person={deleteTarget} onConfirm={handleDelete} onCancel={() => setDeleteTarget(null)}/>}
-      {viewTarget && <ProfileDrawer person={viewTarget} onClose={() => setViewTarget(null)}/>}
+      {viewTarget && <ProfileDrawer person={viewTarget} departments={departments} onClose={() => setViewTarget(null)}/>}
       {resetTarget && <ResetPasswordModal person={resetTarget} tempPassword={tempPassword} loading={resetLoading} onConfirm={handleReset} onClose={() => setResetTarget(null)}/>}
     </div>
   );

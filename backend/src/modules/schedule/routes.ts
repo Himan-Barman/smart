@@ -41,6 +41,7 @@ const slotInputSchema = z.object({
 });
 
 type ManagedDepartment = {
+  id: string;
   name: string;
   code: string;
   course: string;
@@ -59,6 +60,7 @@ const normalizeOptionalKey = (value: string | null | undefined): string => norma
 const resolveManagedDepartment = async (value: string): Promise<ManagedDepartment> => {
   const departments = await prisma.department.findMany({
     select: {
+      id: true,
       name: true,
       code: true,
       course: true,
@@ -255,6 +257,24 @@ const buildPatchScheduleData = (
   };
 };
 
+const assertFacultyChoice = async (data: ScheduleWriteData, department: ManagedDepartment, existing?: ScheduleSlot): Promise<void> => {
+  const [person, subject] = await Promise.all([
+    prisma.registeredPerson.findUnique({ where: { id: data.facultyId }, select: { id: true, name: true, role: true } }),
+    prisma.departmentSubject.findFirst({
+      where: { code: data.courseCode, semester: { departmentId: department.id, semester: data.semester } },
+      select: { facultyPersonId: true },
+    }),
+  ]);
+  if (subject?.facultyPersonId && subject.facultyPersonId !== data.facultyId) {
+    throw new HttpError(400, 'Choose the faculty assigned to this semester subject in Courses.');
+  }
+  if (!person || !['TEACHER', 'teacher'].includes(person.role)) {
+    if (!subject?.facultyPersonId && existing?.facultyId === data.facultyId) return;
+    throw new HttpError(400, 'Choose a registered faculty member.');
+  }
+  data.faculty = person.name;
+};
+
 const scheduleDescription = (slot: ScheduleSlot): string =>
   `${slot.subject} (${slot.courseCode}) on ${mapper.dayToClient(slot.day)} ${slot.startTime}-${slot.endTime}, ${slot.department} Semester ${slot.semester}`;
 
@@ -281,8 +301,7 @@ const findScheduleRecipients = async (slots: ScheduleSlot[]): Promise<string[]> 
 
       return slots.some((slot) => {
         if (role === 'teacher') {
-          return departmentsMatch(departments, user.department, slot.department) ||
-            normalizeOptionalKey(user.id) === normalizeDepartmentKey(slot.facultyId) ||
+          return normalizeOptionalKey(user.id) === normalizeDepartmentKey(slot.facultyId) ||
             normalizeOptionalKey(user.employeeId) === normalizeDepartmentKey(slot.facultyId);
         }
 
@@ -309,6 +328,7 @@ scheduleRouter.post(
     const payload = slotInputSchema.parse(req.body);
     const department = await resolveManagedDepartment(payload.department);
     const data = buildScheduleData(payload, department);
+    await assertFacultyChoice(data, department);
     await assertNoScheduleConflicts(data);
 
     const slot = await prisma.scheduleSlot.create({
@@ -338,6 +358,7 @@ scheduleRouter.patch(
 
     const department = await resolveManagedDepartment(payload.department ?? existing.department);
     const data = buildPatchScheduleData(existing, payload, department);
+    await assertFacultyChoice(data, department, existing);
     await assertNoScheduleConflicts(data, id);
 
     const slot = await prisma.scheduleSlot.update({

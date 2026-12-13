@@ -9,11 +9,13 @@ const unique = randomUUID().slice(0, 8);
 
 const createUser = async (id, role, department, semester = null) => {
   const email = `${id}@smoke.example`;
-  const directoryId = role === 'STUDENT' ? `${id}-directory` : null;
+  const directoryId = role === 'STUDENT' ? `${id}-directory` : role === 'TEACHER' ? id : null;
   if (role === 'STUDENT') {
     await prisma.registeredPerson.create({ data: { id: directoryId, name: id, email, role, department, semester, enrollmentNo: id, course: 'B.Tech CSE' } });
+  } else if (role === 'TEACHER') {
+    await prisma.registeredPerson.create({ data: { id: directoryId, name: id, email, role, department, employeeId: id } });
   }
-  await prisma.user.create({ data: { id, name: id, email, role, department, semester, enrollmentNo: role === 'STUDENT' ? id : null, passwordHash: 'smoke-only', registeredPersonId: directoryId } });
+  await prisma.user.create({ data: { id, name: id, email, role, department, semester, enrollmentNo: role === 'STUDENT' ? id : null, employeeId: role === 'TEACHER' ? id : null, passwordHash: 'smoke-only', registeredPersonId: directoryId } });
   const sessionId = randomUUID();
   await prisma.authSession.create({ data: { id: sessionId, userId: id, refreshTokenHash: 'smoke-only', expiresAt: new Date(Date.now() + 3600_000) } });
   return { id, directoryId, sessionId, token: signAccessToken({ sub: id, email, role: role.toLowerCase(), sessionId }) };
@@ -50,7 +52,7 @@ try {
   await call(`/academic/assignments/${assignment.id}/submissions/${student.id}/grade`, { actor: teacher, method: 'PATCH', body: { marks: 21, feedback: 'Good work' }, expected: 200 });
 
   const examInput = { courseCode: 'CS301', courseName: 'Data Structures', department: cse.name, semester: 4, examType: 'End-Semester', date: new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10), startTime: '10:00', endTime: '12:00', room: 'A101', invigilator: teacher.id };
-  await call('/academic/exams', { actor: teacher, method: 'POST', body: examInput, expected: 201 });
+  const exam = (await call('/academic/exams', { actor: teacher, method: 'POST', body: examInput, expected: 201 })).data;
   const draft = (await call('/academic/bootstrap', { actor: teacher, expected: 200 })).data.marks.find((mark) => mark.studentId === student.directoryId && mark.courseCode === 'CS301');
   assert(draft && draft.status === 'draft');
   assert.equal((await call('/academic/bootstrap', { actor: student, expected: 200 })).data.marks.length, 0);
@@ -74,6 +76,26 @@ try {
   const revisedProgram = (await call('/admissions/programs', { expected: 200 })).data.find((program) => program.id === manuallyAdded.id);
   assert.equal(revisedProgram.overview, 'Updated public overview.');
   assert.equal(revisedProgram.eligibility, '');
+  const visitingTeacher = await createUser(`smoke-visitor-${unique}`, 'TEACHER', ece.name);
+  await call(`/departments/${cse.id}`, { actor: student, method: 'PATCH', body: { semesters: [{ semester: 4, subjects: [{ code: 'CS301', name: 'Data Structures', credits: 4, type: 'core', facultyPersonId: visitingTeacher.id }] }] }, expected: 403 });
+  const assignedDepartments = (await call(`/departments/${cse.id}`, { actor: admin, method: 'PATCH', body: { semesters: [{ semester: 4, subjects: [{ code: 'CS301', name: 'Data Structures', credits: 4, type: 'core', facultyPersonId: visitingTeacher.id }] }] }, expected: 200 })).data;
+  const assignedSubject = assignedDepartments.find((department) => department.id === cse.id).semesters[0].subjects[0];
+  assert.equal(assignedSubject.facultyPersonId, visitingTeacher.id);
+  assert.equal(assignedSubject.facultyName, visitingTeacher.id);
+  assert.equal((await prisma.scheduleSlot.findFirst({ where: { department: cse.name, courseCode: 'CS301' } })).facultyId, visitingTeacher.id);
+  await call('/academic/assignments', { actor: teacher, method: 'POST', body: assignmentInput, expected: 403 });
+  await call('/academic/assignments', { actor: visitingTeacher, method: 'POST', body: { ...assignmentInput, title: 'Visiting faculty assignment' }, expected: 201 });
+  assert(!(await call('/academic/bootstrap', { actor: teacher, expected: 200 })).data.assignments.some((item) => item.id === assignment.id));
+  const visitingAcademic = (await call('/academic/bootstrap', { actor: visitingTeacher, expected: 200 })).data;
+  assert(visitingAcademic.assignments.some((item) => item.id === assignment.id));
+  assert(visitingAcademic.roster.some((person) => person.id === student.directoryId));
+  await call(`/academic/assignments/${assignment.id}/submissions/${student.id}/grade`, { actor: teacher, method: 'PATCH', body: { marks: 22, feedback: 'Old faculty' }, expected: 403 });
+  await call(`/academic/assignments/${assignment.id}/submissions/${student.id}/grade`, { actor: visitingTeacher, method: 'PATCH', body: { marks: 22, feedback: 'New faculty' }, expected: 200 });
+  await call(`/academic/exams/${exam.id}/status`, { actor: teacher, method: 'PATCH', body: { status: 'completed' }, expected: 403 });
+  await call(`/academic/exams/${exam.id}/status`, { actor: visitingTeacher, method: 'PATCH', body: { status: 'completed' }, expected: 200 });
+  assert((await call('/schedule', { actor: visitingTeacher, expected: 200 })).data.some((slot) => slot.courseCode === 'CS301'));
+  assert(!(await call('/schedule', { actor: teacher, expected: 200 })).data.some((slot) => slot.courseCode === 'CS301'));
+  await call('/schedule', { actor: admin, method: 'POST', body: { day: 'Tuesday', startTime: '11:00', endTime: '12:00', subject: 'Data Structures', courseCode: 'CS301', faculty: teacher.id, facultyId: teacher.id, room: 'A101', type: 'lecture', department: cse.name, semester: 4, course: cse.course }, expected: 400 });
   const application = (await call('/admissions/apply', { method: 'POST', body: { applicantName: 'Smoke Applicant', email: `applicant-${unique}@example.com`, phone: '9876543210', departmentId: cse.id, entranceScore: 81, boardPercent: 79, category: 'Unspecified' }, expected: 201 })).data;
   assert(application.applicationNo);
   await call('/admissions', { actor: student, expected: 403 });

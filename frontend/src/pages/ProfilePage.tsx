@@ -5,7 +5,7 @@ import { Mail, Phone, Building2, Hash, BookOpen, User as UserIcon, Shield, Brief
 import { Button, Input } from '../components/ui';
 
 const ProfilePage: React.FC = () => {
-  const { setCurrentPage } = useApp();
+  const { setCurrentPage, departments } = useApp();
   const { currentUser, updateProfile, logoutAllDevices } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
 
@@ -24,6 +24,7 @@ const ProfilePage: React.FC = () => {
   });
 
   if (!currentUser) return null;
+  const teachingSubjects = currentUser.role === 'teacher' ? departments.flatMap((department) => department.semesters.flatMap((semester) => semester.subjects.filter((subject) => subject.facultyPersonId === currentUser.id).map((subject) => `${subject.name} (${subject.code}) · ${department.code} Semester ${semester.semester}`))) : [];
 
   const getInitials = (name: string) => {
     const parts = name.split(' ');
@@ -165,13 +166,13 @@ const ProfilePage: React.FC = () => {
             )}
 
             {currentUser.role === 'teacher' && (
-              <div className="detail-group">
+              <><div className="detail-group">
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Employee ID <span style={{ color: 'var(--accent-red)', fontSize: '10px', marginLeft: '4px' }}>* Locked</span></label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '15px', color: 'var(--text-muted)', fontWeight: '500', background: 'var(--surface-3)', padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)', cursor: 'not-allowed' }}>
                   <Briefcase size={16} style={{ color: 'var(--text-muted)' }} />
                   {currentUser.employeeId || 'N/A'}
                 </div>
-              </div>
+              </div><div className="detail-group"><label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--text-muted)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Assigned subjects</label><div style={{ padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--glass-border)', background: 'var(--surface-2)', fontSize: '13px', lineHeight: 1.6 }}>{teachingSubjects.length ? teachingSubjects.map((subject) => <div key={subject}>{subject}</div>) : 'No subjects assigned yet'}</div></div></>
             )}
 
             <div className="detail-group">

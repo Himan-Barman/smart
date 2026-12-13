@@ -261,6 +261,7 @@ const DepartmentDetailPage: React.FC = () => {
                               code: subject.code,
                               credits: subject.credits,
                               type: subject.type,
+                              facultyName: subject.facultyName,
                             }))}
                           />
                         )}

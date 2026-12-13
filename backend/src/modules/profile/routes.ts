@@ -56,6 +56,9 @@ profileRouter.patch(
       if (current.registeredPersonId) {
         await tx.registeredPerson.update({ where: { id: current.registeredPersonId }, data: changes });
       }
+      if (payload.name && current.role === 'TEACHER') {
+        await tx.scheduleSlot.updateMany({ where: { facultyId: current.registeredPersonId ?? current.id }, data: { faculty: payload.name } });
+      }
       return updated;
     });
 

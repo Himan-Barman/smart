@@ -245,6 +245,10 @@ userRouter.delete(
       return;
     }
 
+    if (await prisma.scheduleSlot.count({ where: { facultyId: id } })) {
+      throw new HttpError(409, 'Remove or reassign this faculty member’s timetable classes before deleting their record.');
+    }
+
     await prisma.registeredPerson.delete({ where: { id } });
     res.status(204).send();
   }),
@@ -393,6 +397,9 @@ userRouter.patch(
         },
       });
     }
+    if (updates.name && existing.role === 'TEACHER') {
+      await prisma.scheduleSlot.updateMany({ where: { facultyId: id }, data: { faculty: updated.name } });
+    }
 
     res.json({
       ...serializer.registeredPerson(updated),
@@ -414,6 +421,9 @@ userRouter.delete(
     }
     if (isAdminRole(user.role)) {
       throw new HttpError(403, 'Cannot delete admin accounts');
+    }
+    if (await prisma.scheduleSlot.count({ where: { facultyId: user.id } })) {
+      throw new HttpError(409, 'Remove or reassign this faculty member’s timetable classes before deleting their account.');
     }
     await prisma.user.delete({ where: { id } });
     res.status(204).send();

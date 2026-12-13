@@ -228,6 +228,8 @@ export interface DepartmentSubject {
   code: string;
   credits: number;
   type: 'core' | 'elective' | 'lab' | 'project';
+  facultyPersonId?: string | null;
+  facultyName?: string | null;
 }
 
 export interface DepartmentSemester {

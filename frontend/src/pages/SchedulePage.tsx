@@ -70,7 +70,7 @@ const SchedulePage: React.FC = () => {
     rooms,
     setNavTrail,
   } = useApp();
-  const { currentUser, registeredUsers } = useAuth();
+  const { currentUser, registeredPersons } = useAuth();
   const role = currentUser?.role ?? "student";
   const canEdit = role === "admin";
   const [now, setNow] = useState(() => new Date());
@@ -186,9 +186,10 @@ const SchedulePage: React.FC = () => {
     selectedDept?.semesters.find(
       (semester) => semester.semester === form.semester,
     )?.subjects ?? [];
+  const selectedSubject = availableSubjects.find((subject) => subject.code === form.courseCode);
   const facultyOptions = useMemo(() => {
     const options = new Map(
-      registeredUsers
+      registeredPersons
         .filter((user) => user.role === "teacher")
         .map((user) => [user.id, { id: user.id, name: user.name }]),
     );
@@ -199,7 +200,7 @@ const SchedulePage: React.FC = () => {
     return Array.from(options.values()).sort((a, b) =>
       a.name.localeCompare(b.name),
     );
-  }, [registeredUsers, schedule]);
+  }, [registeredPersons, schedule]);
   const roomOptions = [
     ...new Set([
       ...rooms.map((room) => room.name),
@@ -244,6 +245,8 @@ const SchedulePage: React.FC = () => {
       return "Choose a subject for this semester.";
     if (!facultyOptions.some((faculty) => faculty.id === form.facultyId))
       return "Choose a faculty member.";
+    if (selectedSubject?.facultyPersonId && selectedSubject.facultyPersonId !== form.facultyId)
+      return "Choose the faculty assigned to this subject in Courses.";
     if (!form.room) return "Choose a room.";
     const start = timeToMinutes(form.startTime);
     const end = timeToMinutes(form.endTime);
@@ -672,6 +675,8 @@ const SchedulePage: React.FC = () => {
                       semester: 0,
                       subject: "",
                       courseCode: "",
+                      faculty: "",
+                      facultyId: "",
                     });
                   }}
                 >
@@ -694,6 +699,8 @@ const SchedulePage: React.FC = () => {
                       semester: Number(event.target.value),
                       subject: "",
                       courseCode: "",
+                      faculty: "",
+                      facultyId: "",
                     })
                   }
                 >
@@ -718,6 +725,8 @@ const SchedulePage: React.FC = () => {
                       ...form,
                       subject: subject?.name ?? "",
                       courseCode: subject?.code ?? "",
+                      facultyId: subject?.facultyPersonId ?? "",
+                      faculty: subject?.facultyName ?? "",
                     });
                   }}
                 >
@@ -818,6 +827,7 @@ const SchedulePage: React.FC = () => {
                 <span>Faculty member</span>
                 <select
                   value={form.facultyId}
+                  disabled={Boolean(selectedSubject?.facultyPersonId)}
                   onChange={(event) =>
                     setForm({
                       ...form,
@@ -830,12 +840,13 @@ const SchedulePage: React.FC = () => {
                   }
                 >
                   <option value="">Choose faculty</option>
-                  {facultyOptions.map((faculty) => (
+                  {facultyOptions.filter((faculty) => !selectedSubject?.facultyPersonId || faculty.id === selectedSubject.facultyPersonId).map((faculty) => (
                     <option key={faculty.id} value={faculty.id}>
                       {faculty.name}
                     </option>
                   ))}
                 </select>
+                {selectedSubject?.facultyPersonId ? <small>Assigned in Courses · {selectedDept?.name}, semester {form.semester}</small> : null}
               </label>
             </div>
           </fieldset>

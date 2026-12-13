@@ -28,6 +28,7 @@ model RegisteredPerson {
   user User?
   marks AcademicMark[]
   feeInvoices FeeInvoice[]
+  teachingSubjects DepartmentSubject[]
 }
 
 model User {
@@ -514,10 +515,13 @@ model DepartmentSubject {
   credits    Int
   type       String
   semesterId String
+  facultyPersonId String?
 
   semester DepartmentSemester @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  facultyPerson RegisteredPerson? @relation(fields: [facultyPersonId], references: [id], onDelete: SetNull)
 
   @@unique([semesterId, code])
+  @@index([facultyPersonId])
 }
 
 model Notification {

@@ -104,6 +104,7 @@ export interface CurriculumSubjectRow {
   code: string;
   credits: number;
   type: SubjectType;
+  facultyName?: string | null;
 }
 
 /** Unified semester subject table for curriculum views and the admin department editor. */
@@ -133,7 +134,7 @@ export const SubjectCurriculumTable: React.FC<{
                 <td>
                   <span className="crs-sub-name">
                     {SUBJECT_TYPE_META[subject.type].icon}
-                    <span>{subject.name}</span>
+                    <span className="crs-sub-name__text"><span>{subject.name}</span>{subject.facultyName ? <small>{subject.facultyName}</small> : null}</span>
                   </span>
                 </td>
                 <td>
