@@ -85,6 +85,7 @@ interface SelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>
   label?: string;
   error?: string;
   hint?: string;
+  leftIcon?: React.ReactNode;
   options?: SelectOption[];
   placeholder?: string;
   size?: 'sm' | 'md';
@@ -122,6 +123,7 @@ export const Select: React.FC<SelectProps> = ({
   label,
   error,
   hint,
+  leftIcon,
   options: optionsProp,
   placeholder = 'Select an option...',
   size = 'md',
@@ -208,6 +210,26 @@ export const Select: React.FC<SelectProps> = ({
     };
   }, [open, options, currentValue, updatePosition]);
 
+  useEffect(() => {
+    if (!open || !menuStyle.maxHeight) return;
+    const menu = menuRef.current;
+    const selected = menu?.querySelector<HTMLElement>('.ui-dropdown__option--selected');
+    if (menu && selected) {
+      menu.scrollTop = Math.max(0, selected.offsetTop - menu.clientHeight / 2 + selected.clientHeight / 2);
+    }
+  }, [open, menuStyle.maxHeight]);
+
+  useEffect(() => {
+    if (!open || highlightedIdx < 0 || !menuStyle.maxHeight) return;
+    const menu = menuRef.current;
+    const option = menu?.querySelectorAll<HTMLElement>('.ui-dropdown__option')[highlightedIdx];
+    if (!menu || !option) return;
+    if (option.offsetTop < menu.scrollTop) menu.scrollTop = option.offsetTop;
+    else if (option.offsetTop + option.offsetHeight > menu.scrollTop + menu.clientHeight) {
+      menu.scrollTop = option.offsetTop + option.offsetHeight - menu.clientHeight;
+    }
+  }, [open, highlightedIdx, menuStyle.maxHeight]);
+
   const commitValue = (nextVal: string) => {
     if (!isControlled) setInternalValue(nextVal);
     onChange?.({
@@ -287,6 +309,7 @@ export const Select: React.FC<SelectProps> = ({
         onClick={() => !disabled && setOpen((prev) => !prev)}
         onKeyDown={handleKeyDown}
       >
+        {leftIcon ? <span className="ui-dropdown__icon" aria-hidden="true">{leftIcon}</span> : null}
         <span className={`ui-dropdown__value ${isPlaceholder ? 'ui-dropdown__value--placeholder' : ''}`}>
           {displayLabel}
         </span>

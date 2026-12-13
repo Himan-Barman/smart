@@ -497,10 +497,22 @@
 .timetable__field--wide {
   grid-column: 1 / -1;
 }
-.timetable__form-hint {
-  margin: 10px 0 0;
-  color: var(--color-text-muted);
+.timetable__time-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-secondary);
   font-size: 11px;
+}
+.timetable__time-summary strong {
+  color: var(--color-primary);
+  font-weight: 700;
 }
 .timetable__error {
   margin: 0;

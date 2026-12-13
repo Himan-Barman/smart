@@ -324,6 +324,13 @@
   text-overflow: ellipsis;
 }
 
+.ui-dropdown__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--color-primary);
+}
+
 .ui-dropdown__value--placeholder {
   color: var(--color-text-muted);
 }

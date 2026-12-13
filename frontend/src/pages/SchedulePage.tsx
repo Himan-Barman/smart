@@ -46,6 +46,27 @@ const TYPES: { value: ScheduleSlot["type"]; label: string }[] = [
   { value: "tutorial", label: "Tutorial" },
   { value: "seminar", label: "Seminar" },
 ];
+const TEACHING_START = 8 * 60;
+const TEACHING_END = 18 * 60;
+const TIME_STEP = 15;
+const formatClassTime = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+const CLASS_TIMES = Array.from(
+  { length: (TEACHING_END - TEACHING_START) / TIME_STEP + 1 },
+  (_, index) => formatClassTime(TEACHING_START + index * TIME_STEP),
+);
+const timeChoices = (min: number, max: number, current: string) => {
+  const choices = CLASS_TIMES.filter((time) => {
+    const minutes = timeToMinutes(time)!;
+    return minutes >= min && minutes <= max;
+  });
+  const currentMinutes = timeToMinutes(current);
+  if (currentMinutes !== null && currentMinutes >= min && currentMinutes <= max && !choices.includes(current)) {
+    choices.push(current);
+    choices.sort();
+  }
+  return choices;
+};
 const emptyForm: Omit<ScheduleSlot, "id"> = {
   day: "Monday",
   startTime: "09:00",
@@ -210,6 +231,13 @@ const SchedulePage: React.FC = () => {
   ]
     .filter(Boolean)
     .sort();
+  const selectedStartMinutes = timeToMinutes(form.startTime);
+  const startTimeChoices = timeChoices(TEACHING_START, TEACHING_END - TIME_STEP, form.startTime);
+  const endTimeChoices = timeChoices(
+    (selectedStartMinutes ?? TEACHING_START) + 1,
+    TEACHING_END,
+    form.endTime,
+  );
 
   const openAdd = () => {
     const dept =
@@ -761,37 +789,42 @@ const SchedulePage: React.FC = () => {
                     </option>
                   ))}
                 </Select>
-              <label className="timetable__field">
-                <span>Start time</span>
-                <input
-                  type="time"
-                  min="08:00"
-                  max="18:00"
-                  value={form.startTime}
-                  onChange={(event) =>
-                    setForm({ ...form, startTime: event.target.value })
-                  }
-                />
-              </label>
-              <label className="timetable__field">
-                <span>End time</span>
-                <input
-                  type="time"
-                  min="08:00"
-                  max="18:00"
-                  value={form.endTime}
-                  onChange={(event) =>
-                    setForm({ ...form, endTime: event.target.value })
-                  }
-                />
-              </label>
+              <Select
+                label="Start time"
+                required
+                leftIcon={<Clock size={16} />}
+                value={form.startTime}
+                onChange={(event) => {
+                  const startTime = event.target.value;
+                  const start = timeToMinutes(startTime)!;
+                  const previousStart = timeToMinutes(form.startTime);
+                  const previousEnd = timeToMinutes(form.endTime);
+                  const duration = previousStart !== null && previousEnd !== null && previousEnd > previousStart
+                    ? previousEnd - previousStart
+                    : 60;
+                  setForm({
+                    ...form,
+                    startTime,
+                    endTime: formatClassTime(Math.min(start + duration, TEACHING_END)),
+                  });
+                }}
+              >
+                {startTimeChoices.map((time) => <option key={time} value={time}>{time}</option>)}
+              </Select>
+              <Select
+                label="End time"
+                required
+                leftIcon={<Clock size={16} />}
+                value={form.endTime}
+                onChange={(event) => setForm({ ...form, endTime: event.target.value })}
+              >
+                {endTimeChoices.map((time) => <option key={time} value={time}>{time}</option>)}
+              </Select>
             </div>
-            <p className="timetable__form-hint">
-              Teaching hours: 08:00–18:00
-              {slotDuration(form) > 0
-                ? ` · ${formatHours(slotDuration(form))} duration`
-                : ""}
-            </p>
+            <div className="timetable__time-summary">
+              <span>15-minute intervals · 08:00–18:00</span>
+              <strong>{slotDuration(form) > 0 ? `${formatHours(slotDuration(form))} class` : 'Choose a valid time range'}</strong>
+            </div>
           </fieldset>
           <fieldset>
             <legend><span>03</span><div>Room & faculty<small>Confirm the teaching assignment and location.</small></div></legend>
