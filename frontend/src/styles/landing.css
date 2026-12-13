@@ -84,7 +84,7 @@
 .campus-hero__caption strong { margin-top: 8px; color: #fff; font-family: Georgia, serif; font-size: clamp(31px, 3vw, 46px); font-weight: 400; line-height: 1.1; }
 .campus-hero__caption small { margin-top: 15px; color: #fff9; font-size: 10px; }
 
-.campus-intro, .campus-programs, .campus-life, .campus-faq, .campus-preview {
+.campus-intro, .campus-areas, .campus-programs, .campus-life, .campus-faq, .campus-preview {
   max-width: 1264px; margin: auto; padding-left: clamp(24px, 4vw, 64px); padding-right: clamp(24px, 4vw, 64px);
 }
 .campus-intro { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(30px, 7vw, 110px); padding-top: 68px; padding-bottom: 92px; border-top: 1px solid var(--landing-line); }
@@ -92,6 +92,14 @@
 .campus-intro__body { padding-top: 5px; }
 .campus-intro__body p { margin-bottom: 18px; font-size: 15px; line-height: 1.85; }
 .campus-intro__body .campus-inline-link { margin-top: 3px; }
+
+.campus-areas { padding-top: 5px; padding-bottom: 75px; }
+.campus-areas__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.campus-areas__grid a { display: flex; align-items: center; gap: 13px; min-width: 0; min-height: 72px; padding: 15px 18px; border: 1px solid var(--landing-line); border-radius: 11px; background: #fff; color: var(--landing-green); transition: background .17s, border-color .17s, transform .17s; }
+.campus-areas__grid a:hover { background: #edf5ed; border-color: #b9d0bc; transform: translateY(-2px); }
+.campus-areas__grid span { color: #9bab9e; font-size: 11px; font-weight: 700; }
+.campus-areas__grid strong { min-width: 0; flex: 1; font-size: 14px; font-weight: 700; }
+.campus-areas__grid svg { flex: none; }
 
 .campus-programs { padding-top: 87px; padding-bottom: 100px; }
 .campus-section-heading { display: flex; justify-content: space-between; align-items: end; gap: 30px; margin-bottom: 30px; }
@@ -248,6 +256,8 @@
   .campus-hero__visual { height: 370px; min-height: 0; border-radius: 80px 15px 15px 15px; }
   .campus-intro, .campus-admissions, .campus-counselling, .campus-faq, .campus-official { grid-template-columns: 1fr; }
   .campus-intro { gap: 22px; padding-top: 60px; padding-bottom: 60px; }
+  .campus-areas { padding-bottom: 30px; }
+  .campus-areas__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .campus-programs { padding-top: 65px; padding-bottom: 75px; }
   .campus-section-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
   .campus-section-heading > p { max-width: none; }
@@ -272,6 +282,8 @@
   .campus-hero__caption strong { font-size: 33px; }
   .campus-home h2 { font-size: 34px; }
   .campus-programs__list { padding: 16px; }
+  .campus-areas__grid { grid-template-columns: 1fr; }
+  .campus-areas__grid a { min-height: 58px; }
   .campus-programs__detail { padding: 25px 19px; }
   .campus-programs__actions { align-items: stretch; flex-direction: column; }
   .campus-programs__actions .campus-button { white-space: normal; text-align: center; }

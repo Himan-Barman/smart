@@ -25,6 +25,18 @@ const services = [
   { Icon: MessageCircle, title: 'Campus support', copy: 'Requests, feedback and campus communication stay connected.' },
 ];
 
+const studyAreas = [
+  { title: 'Engineering', href: 'https://www.technoindiauniversity.ac.in/engineeringstreams/' },
+  { title: 'Science', href: 'https://www.technoindiauniversity.ac.in/sciences/index.php' },
+  { title: 'Computer Applications', href: 'https://www.technoindiauniversity.ac.in/computerapp/index.php' },
+  { title: 'Management', href: 'https://www.technoindiauniversity.ac.in/index3.php?id=101' },
+  { title: 'Architecture', href: 'https://www.technoindiauniversity.ac.in/architecture/index.php' },
+  { title: 'Pharmacy', href: 'https://www.technoindiauniversity.ac.in/pharma/index.php' },
+  { title: 'Humanities', href: 'https://www.technoindiauniversity.ac.in/Arts/index.php' },
+  { title: 'Law', href: 'https://www.technoindiauniversity.ac.in/lawschool/index.php' },
+  { title: 'Commerce', href: 'https://www.technoindiauniversity.ac.in/Commerce/index.php' },
+];
+
 const faqs = [
   { question: 'Can I apply before I have a campus account?', answer: 'Yes. The project application form is public. For official university admission, follow the requirements on the Techno India University website. A campus account is activated only after university registration.' },
   { question: 'Does submitting an application guarantee admission?', answer: 'No. A submission here creates a Smart Campus project record. It is not an official university application or admission offer.' },
@@ -139,6 +151,11 @@ export default function LandingPage() {
         <section className="campus-intro" id="about" aria-labelledby="about-title">
           <div className="campus-intro__lead"><span className="campus-eyebrow">ABOUT THE UNIVERSITY</span><h2 id="about-title">Learning in the heart of Kolkata.</h2></div>
           <div className="campus-intro__body"><p>Techno India University, West Bengal is a private university in Salt Lake, Kolkata, established under the Techno India University, West Bengal Act, 2012. It is part of the Techno India Group.</p><p>The university's official catalog covers engineering, science, computer applications, management, architecture, pharmacy, humanities, law and commerce. Smart Campus is a student-built academic management project for this university.</p><a className="campus-inline-link" href="https://www.technoindiauniversity.ac.in/about-us.php" target="_blank" rel="noopener noreferrer">About the university on its official site <ArrowUpRight size={17} /></a></div>
+        </section>
+
+        <section className="campus-areas" aria-labelledby="areas-title">
+          <div className="campus-section-heading"><div><span className="campus-eyebrow">EXPLORE THE UNIVERSITY</span><h2 id="areas-title">Discover your field of study.</h2></div><p>These links open the university's official department pages for current courses and requirements.</p></div>
+          <div className="campus-areas__grid">{studyAreas.map((area, index) => <a key={area.title} href={area.href} target="_blank" rel="noopener noreferrer"><span>{String(index + 1).padStart(2, '0')}</span><strong>{area.title}</strong><ArrowUpRight size={18} /></a>)}</div>
         </section>
 
         <section className="campus-programs" id="programs" aria-labelledby="programs-title">
