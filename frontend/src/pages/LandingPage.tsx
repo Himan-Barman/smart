@@ -70,6 +70,21 @@ export default function LandingPage() {
   const [reference, setReference] = useState('');
 
   useEffect(() => {
+    if (!menuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false); };
+    const closeOnResize = () => { if (window.innerWidth > 900) setMenuOpen(false); };
+    window.addEventListener('keydown', closeOnEscape);
+    window.addEventListener('resize', closeOnResize);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener('resize', closeOnResize);
+    };
+  }, [menuOpen]);
+
+  useEffect(() => {
     let active = true;
     api.admissions.programs().then((items) => {
       if (!active) return;
@@ -129,10 +144,10 @@ export default function LandingPage() {
           <span className="campus-brand__mark"><CampusMark size={44} /></span>
           <span><strong>Smart Campus</strong><small>TECHNO INDIA UNIVERSITY · KOLKATA</small></span>
         </a>
-        <button className="campus-nav__menu" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
-          {menuOpen ? <X size={22} /> : <Menu size={22} />}
+        <button className="campus-nav__menu" type="button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="campus-mobile-menu" onClick={() => setMenuOpen(true)}>
+          <Menu size={22} />
         </button>
-        <nav className={menuOpen ? 'campus-nav__links campus-nav__links--open' : 'campus-nav__links'} aria-label="Main navigation">
+        <nav className="campus-nav__links" aria-label="Main navigation">
           <a href="#about" onClick={() => setMenuOpen(false)}>About</a>
           <a href="#programs" onClick={() => setMenuOpen(false)}>Programs</a>
           <a href="#admissions" onClick={() => setMenuOpen(false)}>Admissions</a>
@@ -143,6 +158,21 @@ export default function LandingPage() {
         </nav>
       </header>
 
+      {menuOpen && <>
+        <button className="campus-mobile-menu__scrim" type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} />
+        <aside id="campus-mobile-menu" className="campus-mobile-menu" role="dialog" aria-modal="true" aria-label="Site navigation">
+          <div className="campus-mobile-menu__head"><div><span className="campus-mobile-menu__eyebrow">Smart Campus</span><strong>Explore the university</strong></div><button type="button" aria-label="Close menu" autoFocus onClick={() => setMenuOpen(false)}><X size={20} /></button></div>
+          <nav className="campus-mobile-menu__links" aria-label="Mobile navigation">
+            <a href="#about" onClick={() => setMenuOpen(false)}>About <ArrowRight size={17} /></a>
+            <a href="#programs" onClick={() => setMenuOpen(false)}>Programs <ArrowRight size={17} /></a>
+            <a href="#admissions" onClick={() => setMenuOpen(false)}>Admissions <ArrowRight size={17} /></a>
+            <a href="#campus-life" onClick={() => setMenuOpen(false)}>Campus life <ArrowRight size={17} /></a>
+            <a href="#counselling" onClick={() => setMenuOpen(false)}>Counselling <ArrowRight size={17} /></a>
+          </nav>
+          <div className="campus-mobile-menu__actions"><span>Campus access</span><button type="button" className="campus-mobile-menu__signin" onClick={() => { setMenuOpen(false); setAuthStep('login'); }}>Sign in <ArrowRight size={17} /></button><button type="button" className="campus-button" onClick={() => { setMenuOpen(false); apply(); }}>Apply for admission <ArrowUpRight size={17} /></button></div>
+        </aside>
+      </>}
+
       <main id="campus-main" tabIndex={-1}>
         <section className="campus-hero" aria-labelledby="campus-title">
           <div className="campus-hero__copy">
@@ -150,6 +180,7 @@ export default function LandingPage() {
             <h1 id="campus-title">Learn with purpose.<br /><em>Belong from day one.</em></h1>
             <p>Explore Techno India University, discover academic pathways, and find the support you need to make a confident choice.</p>
             <div className="campus-hero__actions">
+              <button type="button" className="campus-button campus-button--outline campus-hero__signin" onClick={() => setAuthStep('login')}>Sign in <ArrowRight size={18} /></button>
               <button type="button" className="campus-button campus-button--large" onClick={() => apply()}>Apply for admission <ArrowRight size={18} /></button>
               <a className="campus-button campus-button--outline" href="#programs">Explore programs <ArrowRight size={17} /></a>
             </div>
