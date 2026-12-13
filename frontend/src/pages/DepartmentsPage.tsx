@@ -27,6 +27,7 @@ import {
   Input,
   Modal,
   SearchInput,
+  Select,
   StatusBadge,
   Tabs,
 } from '../components/ui';
@@ -157,6 +158,7 @@ const DepartmentEditorSheet: React.FC<{
   };
 
   const updateSubjectDraft = (semester: number, updates: Partial<Omit<SubjectDraft, 'draftId'>>) => {
+    setLocalError('');
     setDrafts((current) => ({
       ...current,
       [semester]: { ...(current[semester] ?? { name: '', code: '', credits: 3, type: 'core' }), ...updates },
@@ -171,6 +173,15 @@ const DepartmentEditorSheet: React.FC<{
       setLocalError('Subject name and code are required.');
       return;
     }
+    if (form.semesters.find((item) => item.semester === semester)?.subjects.some((subject) => subject.code.trim().toUpperCase() === code)) {
+      setLocalError(`${code} is already in Semester ${semester}.`);
+      return;
+    }
+    if (!Number.isInteger(Number(draft.credits)) || Number(draft.credits) < 1 || Number(draft.credits) > 10) {
+      setLocalError('Credits must be a whole number from 1 to 10.');
+      return;
+    }
+    const selectedFaculty = facultyOptions.find((person) => person.id === draft.facultyPersonId);
 
     setForm((current) => ({
       ...current,
@@ -185,6 +196,8 @@ const DepartmentEditorSheet: React.FC<{
                   code,
                   credits: Number(draft.credits) || 3,
                   type: draft.type,
+                  facultyPersonId: selectedFaculty?.id ?? null,
+                  facultyName: selectedFaculty?.name ?? null,
                   draftId: newDraftId(),
                 },
               ],
@@ -192,7 +205,7 @@ const DepartmentEditorSheet: React.FC<{
           : item,
       ),
     }));
-    setDrafts((current) => ({ ...current, [semester]: { name: '', code: '', credits: 3, type: 'core' } }));
+    setDrafts((current) => ({ ...current, [semester]: { name: '', code: '', credits: 3, type: 'core', facultyPersonId: null } }));
     setLocalError('');
   };
 
@@ -333,7 +346,8 @@ const DepartmentEditorSheet: React.FC<{
                     <span>Semester {semester.semester}</span>
                   </div>
                   <div className="crs-sem__right">
-                    <span>{semester.subjects.filter((subject) => subject.facultyPersonId).length}/{semester.subjects.length} assigned</span>
+                    <span>{semester.subjects.length} subjects</span>
+                    <span className="crs-sem__assignment-count">{semester.subjects.filter((subject) => subject.facultyPersonId).length} faculty assigned</span>
                   </div>
                 </button>
 
@@ -350,73 +364,65 @@ const DepartmentEditorSheet: React.FC<{
                           facultyName: subject.facultyName,
                         }))}
                         onRemove={(draftId) => removeSubject(semester.semester, draftId)}
+                        renderFaculty={(row) => {
+                          const subject = semester.subjects.find((item) => item.draftId === row.key);
+                          return <Select
+                            size="sm"
+                            className="crs-faculty-select"
+                            value={subject?.facultyPersonId ?? ''}
+                            onChange={(event) => assignFaculty(semester.semester, row.key, event.target.value)}
+                            aria-label={`Teaching faculty for ${row.name}, semester ${semester.semester}`}
+                            options={[
+                              { value: '', label: 'Unassigned' },
+                              ...facultyOptions.map((person) => ({ value: person.id, label: `${person.name} · ${person.department}` })),
+                            ]}
+                          />;
+                        }}
                       />
                     ) : (
-                      <p className="crs-sem__empty">No subjects in Semester {semester.semester} yet.</p>
+                      <div className="crs-sem__empty"><BookOpen size={17} /><span>No subjects yet. Add the first subject below.</span></div>
                     )}
 
-                    {semester.subjects.length > 0 ? <div className="crs-faculty-assignments">
-                      <div className="crs-faculty-assignments__heading"><strong>Teaching faculty</strong><span>Choose from all registered faculty</span></div>
-                      {semester.subjects.map((subject) => <label className="crs-faculty-assignment" key={subject.draftId}>
-                        <span><strong>{subject.name}</strong><small>{subject.code}</small></span>
-                        <select value={subject.facultyPersonId ?? ''} onChange={(event) => assignFaculty(semester.semester, subject.draftId, event.target.value)} aria-label={`Faculty for ${subject.name}, semester ${semester.semester}`}>
-                          <option value="">Unassigned</option>
-                          {facultyOptions.map((person) => <option key={person.id} value={person.id}>{person.name} · {person.department}</option>)}
-                        </select>
-                      </label>)}
-                      {facultyOptions.length === 0 ? <p className="crs-faculty-assignments__empty">Add faculty in Users before assigning subjects.</p> : null}
-                    </div> : null}
-
                     <div className="crs-sub-form">
-                      <Input
-                        placeholder="Subject name"
-                        aria-label={`Semester ${semester.semester} subject name`}
-                        value={draft.name}
-                        onChange={(event) => updateSubjectDraft(semester.semester, { name: event.target.value })}
-                      />
-                      <Input
-                        placeholder="Code"
-                        aria-label={`Semester ${semester.semester} subject code`}
-                        value={draft.code}
-                        onChange={(event) =>
-                          updateSubjectDraft(semester.semester, { code: event.target.value.toUpperCase() })
-                        }
-                      />
-                      <Input
-                        type="number"
-                        min={1}
-                        max={10}
-                        aria-label={`Semester ${semester.semester} subject credits`}
-                        value={draft.credits}
-                        onChange={(event) =>
-                          updateSubjectDraft(semester.semester, { credits: Number(event.target.value) })
-                        }
-                      />
-                      <div className="crs-type-group" role="group" aria-label="Subject type">
-                        {(['core', 'elective', 'lab', 'project'] as const).map((type: SubjectType) => {
-                          const active = draft.type === type;
-                          const meta = SUBJECT_TYPE_META[type];
-                          return (
-                            <button
-                              key={type}
-                              type="button"
-                              className={`crs-type-btn ${active ? 'is-active' : ''}`}
-                              onClick={() => updateSubjectDraft(semester.semester, { type })}
-                            >
-                              {meta.icon}
-                              <span>{meta.label}</span>
-                            </button>
-                          );
-                        })}
+                      <div className="crs-sub-form__head">
+                        <strong>Add a subject</strong>
+                        <span>Semester {semester.semester}</span>
                       </div>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        leftIcon={<Plus size={14} />}
-                        onClick={() => addSubject(semester.semester)}
-                      >
-                        Add
-                      </Button>
+                      <div className="crs-sub-form__fields">
+                        <Input label="Subject name" placeholder="e.g. Data Structures" value={draft.name}
+                          onChange={(event) => updateSubjectDraft(semester.semester, { name: event.target.value })} />
+                        <Input label="Subject code" placeholder="e.g. CS301" value={draft.code}
+                          onChange={(event) => updateSubjectDraft(semester.semester, { code: event.target.value.toUpperCase() })} />
+                        <Input label="Credits" type="number" min={1} max={10} value={draft.credits}
+                          onChange={(event) => updateSubjectDraft(semester.semester, { credits: Number(event.target.value) })} />
+                      </div>
+                      <div className="crs-sub-form__details">
+                        <div className="crs-sub-form__type">
+                          <span className="crs-sub-form__label">Subject type</span>
+                          <div className="crs-type-group" role="group" aria-label={`Semester ${semester.semester} subject type`}>
+                            {(['core', 'elective', 'lab', 'project'] as const).map((type: SubjectType) => {
+                              const active = draft.type === type;
+                              const meta = SUBJECT_TYPE_META[type];
+                              return <button key={type} type="button" aria-pressed={active}
+                                className={`crs-type-btn ${active ? 'is-active' : ''}`}
+                                onClick={() => updateSubjectDraft(semester.semester, { type })}>
+                                {meta.icon}<span>{meta.label}</span>
+                              </button>;
+                            })}
+                          </div>
+                        </div>
+                        <Select label="Teaching faculty" value={draft.facultyPersonId ?? ''}
+                          onChange={(event) => updateSubjectDraft(semester.semester, { facultyPersonId: event.target.value || null })}
+                          options={[
+                            { value: '', label: 'Assign later' },
+                            ...facultyOptions.map((person) => ({ value: person.id, label: `${person.name} · ${person.department}` })),
+                          ]}
+                          hint={facultyOptions.length === 0 ? 'Add faculty in Users to assign a teacher.' : 'Select the faculty member who will teach this subject.'} />
+                      </div>
+                      <div className="crs-sub-form__foot">
+                        <span>Subjects appear in the timetable and academic records after saving.</span>
+                        <Button variant="primary" size="sm" leftIcon={<Plus size={14} />} onClick={() => addSubject(semester.semester)}>Add subject</Button>
+                      </div>
                     </div>
                   </div>
                 ) : null}

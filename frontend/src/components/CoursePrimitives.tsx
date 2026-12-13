@@ -111,20 +111,22 @@ export interface CurriculumSubjectRow {
 export const SubjectCurriculumTable: React.FC<{
   subjects: CurriculumSubjectRow[];
   onRemove?: (key: string) => void;
-}> = ({ subjects, onRemove }) => {
+  renderFaculty?: (subject: CurriculumSubjectRow) => React.ReactNode;
+}> = ({ subjects, onRemove, renderFaculty }) => {
   const [removeTarget, setRemoveTarget] = useState<CurriculumSubjectRow | null>(
     null,
   );
   return (
     <>
       <div className="crs-sub-table-wrap">
-        <table className="crs-sub-table">
+        <table className={`crs-sub-table ${onRemove ? 'crs-sub-table--editable' : ''}`}>
           <thead>
             <tr>
               <th>Subject</th>
               <th>Code</th>
               <th>Credits</th>
               <th>Type</th>
+              <th>Teaching faculty</th>
               {onRemove ? <th aria-label="Actions" /> : null}
             </tr>
           </thead>
@@ -134,7 +136,7 @@ export const SubjectCurriculumTable: React.FC<{
                 <td>
                   <span className="crs-sub-name">
                     {SUBJECT_TYPE_META[subject.type].icon}
-                    <span className="crs-sub-name__text"><span>{subject.name}</span>{subject.facultyName ? <small>{subject.facultyName}</small> : null}</span>
+                    <span className="crs-sub-name__text"><span>{subject.name}</span></span>
                   </span>
                 </td>
                 <td>
@@ -145,6 +147,14 @@ export const SubjectCurriculumTable: React.FC<{
                 </td>
                 <td>
                   <SubjectTypeBadge type={subject.type} />
+                </td>
+                <td className="crs-sub-faculty-cell">
+                  <span className="crs-sub-faculty-cell__label">Teaching faculty</span>
+                  {renderFaculty ? renderFaculty(subject) : (
+                    <span className={subject.facultyName ? 'crs-sub-faculty' : 'crs-sub-faculty crs-sub-faculty--empty'}>
+                      {subject.facultyName || 'To be assigned'}
+                    </span>
+                  )}
                 </td>
                 {onRemove ? (
                   <td style={{ textAlign: "right" }}>

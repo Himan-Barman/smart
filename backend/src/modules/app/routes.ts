@@ -128,7 +128,7 @@ appDataRouter.get(
     const departments = await safeBootstrapQuery(
       'departments',
       () => prisma.department.findMany({
-        include: { semesters: { include: { subjects: true } } },
+        include: { semesters: { include: { subjects: { include: { facultyPerson: { select: { name: true } } } } } } },
         orderBy: { name: 'asc' },
       }),
       [],

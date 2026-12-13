@@ -82,6 +82,8 @@ try {
   const assignedSubject = assignedDepartments.find((department) => department.id === cse.id).semesters[0].subjects[0];
   assert.equal(assignedSubject.facultyPersonId, visitingTeacher.id);
   assert.equal(assignedSubject.facultyName, visitingTeacher.id);
+  const bootstrappedDepartment = (await call('/app/bootstrap', { actor: admin, expected: 200 })).data.departments.find((department) => department.id === cse.id);
+  assert.equal(bootstrappedDepartment.semesters[0].subjects[0].facultyName, visitingTeacher.id);
   assert.equal((await prisma.scheduleSlot.findFirst({ where: { department: cse.name, courseCode: 'CS301' } })).facultyId, visitingTeacher.id);
   await call('/academic/assignments', { actor: teacher, method: 'POST', body: assignmentInput, expected: 403 });
   await call('/academic/assignments', { actor: visitingTeacher, method: 'POST', body: { ...assignmentInput, title: 'Visiting faculty assignment' }, expected: 201 });

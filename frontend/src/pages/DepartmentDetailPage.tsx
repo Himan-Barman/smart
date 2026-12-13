@@ -76,7 +76,8 @@ const DepartmentDetailPage: React.FC = () => {
         return (
           subject.name.toLowerCase().includes(q) ||
           subject.code.toLowerCase().includes(q) ||
-          subject.type.toLowerCase().includes(q)
+          subject.type.toLowerCase().includes(q) ||
+          subject.facultyName?.toLowerCase().includes(q)
         );
       });
       return { semester, subjects };
