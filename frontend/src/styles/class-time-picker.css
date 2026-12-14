@@ -1,0 +1,65 @@
+.class-time-field { min-width: 0; }
+.class-time-field > label { display: block; margin-bottom: 8px; color: var(--color-text-secondary); font-size: 12px; font-weight: 650; }
+.class-time-field > label span { color: var(--color-danger); }
+.class-time-field__trigger { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-border-strong); border-radius: 9px; background: var(--color-surface); color: var(--color-text-primary); text-align: left; cursor: pointer; transition: border-color .18s, box-shadow .18s; }
+.class-time-field__trigger > svg:first-child { flex: none; color: var(--color-primary); }
+.class-time-field__trigger strong { flex: 1; font-size: 14px; font-weight: 600; letter-spacing: .01em; }
+.class-time-field__trigger > svg:last-child { flex: none; color: var(--color-text-muted); }
+.class-time-field__trigger:hover { border-color: var(--color-primary); }
+.class-time-field__trigger:focus-visible { outline: none; border-color: var(--color-border-focus); box-shadow: var(--focus-ring); }
+
+.class-time-picker__overlay { position: fixed; inset: 0; z-index: 10080; display: flex; align-items: center; justify-content: flex-end; padding: 12px max(16px, calc((min(100vw, 690px) - 360px) / 2)); background: rgba(16, 34, 27, .36); backdrop-filter: blur(3px); animation: classTimeFade .18s ease-out; }
+.class-time-picker { width: 360px; max-width: 100%; max-height: calc(100dvh - 24px); overflow-y: auto; border: 1px solid var(--color-border); border-radius: 22px; background: var(--color-surface-elevated); box-shadow: 0 25px 80px rgba(13, 35, 27, .25); animation: classTimeIn .22s cubic-bezier(.2, .8, .2, 1); }
+.class-time-picker__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; }
+.class-time-picker__header span { display: block; margin-bottom: 4px; color: var(--color-primary); font-size: 10px; font-weight: 800; letter-spacing: .11em; }
+.class-time-picker__header h3 { margin: 0; color: var(--color-text-primary); font-size: 18px; letter-spacing: -.025em; }
+.class-time-picker__header > button { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface-subtle); color: var(--color-text-secondary); cursor: pointer; }
+.class-time-picker__header > button:hover { color: var(--color-text-primary); background: var(--color-surface-hover); }
+.class-time-picker__content { padding: 0 20px 18px; }
+.class-time-picker__readout { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 13px 16px; border-radius: 15px; background: linear-gradient(120deg, #173d32, #2c604b); color: #fff; }
+.class-time-picker__readout-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border: 1px solid #ffffff35; border-radius: 11px; background: #ffffff19; }
+.class-time-picker__readout > div { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; font-size: 26px; font-weight: 750; letter-spacing: -.035em; }
+.class-time-picker__readout button { min-width: 42px; padding: 3px 2px; border: 0; border-radius: 7px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
+.class-time-picker__readout button.is-active { background: #ffffff31; }
+.class-time-picker__readout small { align-self: flex-end; padding-bottom: 5px; color: #d4e9da; font-size: 10px; white-space: nowrap; }
+.class-time-picker__mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 14px; padding: 4px; border: 1px solid var(--color-border); border-radius: 11px; background: var(--color-surface-subtle); }
+.class-time-picker__mode button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 35px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-secondary); font-size: 12px; font-weight: 650; cursor: pointer; }
+.class-time-picker__mode button[aria-pressed='true'] { background: var(--color-surface); color: var(--color-primary); box-shadow: 0 1px 4px #102c201a; }
+.class-time-picker__instruction { margin: 17px 0 12px; color: var(--color-text-secondary); font-size: 12px; text-align: center; }
+.class-time-picker__dial { position: relative; width: 248px; height: 248px; max-width: 100%; margin: 0 auto; border: 1px solid #dce8dd; border-radius: 50%; background: radial-gradient(circle at center, #fff 0 24%, #f2f6f0 74%, #eaf1e9 100%); box-shadow: inset 0 2px 12px #1944330c, 0 6px 20px #1944330c; }
+.class-time-picker__dial::before { content: ''; position: absolute; inset: 49px; border: 1px dashed #bbd2c3; border-radius: 50%; pointer-events: none; }
+.class-time-picker__hand { position: absolute; bottom: 50%; left: 50%; z-index: 1; width: 3px; height: 92px; border-radius: 3px; background: var(--color-primary); transform-origin: center bottom; pointer-events: none; transition: transform .2s ease; }
+.class-time-picker__hand::before { content: ''; position: absolute; top: -5px; left: -5px; width: 13px; height: 13px; border-radius: 50%; background: var(--color-primary); }
+.class-time-picker__center { position: absolute; top: 50%; left: 50%; z-index: 3; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: var(--color-primary); transform: translate(-50%, -50%); box-shadow: 0 1px 4px #0003; }
+.class-time-picker__dial button { position: absolute; z-index: 2; display: grid; place-items: center; width: 37px; height: 37px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--color-text-primary); font-size: 12px; font-weight: 650; transform: translate(-50%, -50%); cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+.class-time-picker__dial button:hover:not(:disabled) { background: #d8e8dc; }
+.class-time-picker__dial button.is-selected { background: var(--color-primary); color: #fff; box-shadow: 0 3px 8px #183f3438; }
+.class-time-picker__dial button:disabled { color: var(--color-text-disabled); cursor: not-allowed; }
+.class-time-picker__manual { display: flex; flex-direction: column; gap: 9px; min-height: 260px; padding: 27px 3px 12px; }
+.class-time-picker__manual label { color: var(--color-text-primary); font-size: 13px; font-weight: 650; }
+.class-time-picker__manual input { width: 100%; min-height: 54px; padding: 0 16px; border: 1px solid var(--color-border-strong); border-radius: 11px; background: var(--color-surface); color: var(--color-text-primary); font-size: 22px; font-weight: 650; letter-spacing: .06em; }
+.class-time-picker__manual input:focus { outline: none; border-color: var(--color-border-focus); box-shadow: var(--focus-ring); }
+.class-time-picker__manual input[aria-invalid='true'] { border-color: var(--color-danger); }
+.class-time-picker__manual p { margin: 0; color: var(--color-text-secondary); font-size: 11px; line-height: 1.5; }
+.class-time-picker__error { color: var(--color-danger); font-size: 11px; }
+.class-time-picker__footer { display: flex; gap: 9px; justify-content: flex-end; padding: 14px 20px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--color-divider); }
+.class-time-picker__footer button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 17px; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-surface); color: var(--color-primary); font-size: 12px; font-weight: 700; cursor: pointer; }
+.class-time-picker__footer button:last-child { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.class-time-picker__footer button:disabled { opacity: .45; cursor: not-allowed; }
+.class-time-picker button:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
+@keyframes classTimeFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes classTimeIn { from { opacity: 0; transform: translateY(9px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (max-width: 640px) {
+  .class-time-picker__overlay { align-items: flex-end; justify-content: center; padding: 0; }
+  .class-time-picker { width: 100%; max-height: calc(100dvh - 8px); border-radius: 22px 22px 0 0; animation-name: classTimeSheetIn; }
+  .class-time-picker__footer button { flex: 1; }
+}
+@media (max-width: 360px) {
+  .class-time-picker__header { padding-inline: 16px; }
+  .class-time-picker__content { padding-inline: 16px; }
+  .class-time-picker__footer { padding-inline: 16px; }
+  .class-time-picker__dial { width: 228px; height: 228px; }
+  .class-time-picker__hand { height: 84px; }
+}
+@keyframes classTimeSheetIn { from { opacity: .7; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .class-time-picker__overlay, .class-time-picker, .class-time-picker__hand { animation: none; transition: none; } }

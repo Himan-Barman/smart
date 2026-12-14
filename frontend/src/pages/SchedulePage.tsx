@@ -6,6 +6,7 @@ import AcademicCalendarView, {
   type AcademicCalendarTab,
   type AcademicCalendarTabCounts,
 } from "./AcademicCalendarView";
+import { ClassTimePicker } from "./ClassTimePicker";
 import {
   Button,
   ConfirmDialog,
@@ -48,25 +49,8 @@ const TYPES: { value: ScheduleSlot["type"]; label: string }[] = [
 ];
 const TEACHING_START = 8 * 60;
 const TEACHING_END = 18 * 60;
-const TIME_STEP = 15;
 const formatClassTime = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-const CLASS_TIMES = Array.from(
-  { length: (TEACHING_END - TEACHING_START) / TIME_STEP + 1 },
-  (_, index) => formatClassTime(TEACHING_START + index * TIME_STEP),
-);
-const timeChoices = (min: number, max: number, current: string) => {
-  const choices = CLASS_TIMES.filter((time) => {
-    const minutes = timeToMinutes(time)!;
-    return minutes >= min && minutes <= max;
-  });
-  const currentMinutes = timeToMinutes(current);
-  if (currentMinutes !== null && currentMinutes >= min && currentMinutes <= max && !choices.includes(current)) {
-    choices.push(current);
-    choices.sort();
-  }
-  return choices;
-};
 const emptyForm: Omit<ScheduleSlot, "id"> = {
   day: "Monday",
   startTime: "09:00",
@@ -232,12 +216,6 @@ const SchedulePage: React.FC = () => {
     .filter(Boolean)
     .sort();
   const selectedStartMinutes = timeToMinutes(form.startTime);
-  const startTimeChoices = timeChoices(TEACHING_START, TEACHING_END - TIME_STEP, form.startTime);
-  const endTimeChoices = timeChoices(
-    (selectedStartMinutes ?? TEACHING_START) + 1,
-    TEACHING_END,
-    form.endTime,
-  );
 
   const openAdd = () => {
     const dept =
@@ -789,13 +767,12 @@ const SchedulePage: React.FC = () => {
                     </option>
                   ))}
                 </Select>
-              <Select
+              <ClassTimePicker
                 label="Start time"
-                required
-                leftIcon={<Clock size={16} />}
                 value={form.startTime}
-                onChange={(event) => {
-                  const startTime = event.target.value;
+                min={TEACHING_START}
+                max={TEACHING_END - 1}
+                onChange={(startTime) => {
                   const start = timeToMinutes(startTime)!;
                   const previousStart = timeToMinutes(form.startTime);
                   const previousEnd = timeToMinutes(form.endTime);
@@ -808,21 +785,17 @@ const SchedulePage: React.FC = () => {
                     endTime: formatClassTime(Math.min(start + duration, TEACHING_END)),
                   });
                 }}
-              >
-                {startTimeChoices.map((time) => <option key={time} value={time}>{time}</option>)}
-              </Select>
-              <Select
+              />
+              <ClassTimePicker
                 label="End time"
-                required
-                leftIcon={<Clock size={16} />}
                 value={form.endTime}
-                onChange={(event) => setForm({ ...form, endTime: event.target.value })}
-              >
-                {endTimeChoices.map((time) => <option key={time} value={time}>{time}</option>)}
-              </Select>
+                min={(selectedStartMinutes ?? TEACHING_START) + 1}
+                max={TEACHING_END}
+                onChange={(endTime) => setForm({ ...form, endTime })}
+              />
             </div>
             <div className="timetable__time-summary">
-              <span>15-minute intervals · 08:00–18:00</span>
+              <span>Clock face or exact time · 08:00–18:00</span>
               <strong>{slotDuration(form) > 0 ? `${formatHours(slotDuration(form))} class` : 'Choose a valid time range'}</strong>
             </div>
           </fieldset>
