@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { QRCodeSVG } from 'qrcode.react';
-import { Scanner } from '@yudiel/react-qr-scanner';
+import { StudentQrScanner } from './StudentQrScanner';
 import {
   AlertCircle,
   BookOpen,
@@ -31,7 +31,7 @@ import { Button, Modal, SearchInput, Select, ErrorState } from '../../components
 import './Attendance.css';
 
 const DAYS: DayOfWeek[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const QR_REFRESH_SECONDS = 10;
+const QR_REFRESH_SECONDS = 20;
 const QR_REFRESH_LEAD_SECONDS = 1;
 const QR_REFRESH_RETRY_MS = 2_500;
 const QR_COUNTDOWN_TICK_MS = 250;
@@ -564,7 +564,7 @@ const TeacherAttendanceView: React.FC = () => {
   const [roster, setRoster] = useState<AttendanceRosterStudent[]>([]);
   const [sessionRoster, setSessionRoster] = useState<AttendanceRosterStudent[]>([]);
   const [sessionRosterFilter, setSessionRosterFilter] = useState<'all' | 'unmarked'>('all');
-  const [qrIntervalSeconds, setQrIntervalSeconds] = useState(10);
+  const [qrIntervalSeconds, setQrIntervalSeconds] = useState(20);
   const [reviewSessionId, setReviewSessionId] = useState('');
   const [rosterQuery, setRosterQuery] = useState('');
   const [manualMarks, setManualMarks] = useState<Record<string, ManualAttendanceMark | undefined>>({});
@@ -915,7 +915,7 @@ const TeacherAttendanceView: React.FC = () => {
               </div>
 
               <div className="attendance-qr-frame">
-                {activeSession.currentQR ? <QRCodeSVG value={activeSession.currentQR} size={228} level="H" /> : <span>Syncing QR…</span>}
+                {activeSession.currentQR ? <QRCodeSVG value={activeSession.currentQR} size={260} level="M" marginSize={4} /> : <span>Syncing QR…</span>}
               </div>
 
               <div className="attendance-qr-timer">
@@ -1658,7 +1658,7 @@ const StudentAttendanceView: React.FC = () => {
     }
   }, [selectedSemester, selectedSubjectKey, tab]);
 
-  if (recordsError) return <ErrorState title="Attendance records unavailable" description="We could not refresh your attendance. Your saved records have not changed." onRetry={() => void loadSessions()} />;
+  if (recordsError && tab === 'records') return <ErrorState title="Attendance records unavailable" description="We could not refresh your attendance. Your saved records have not changed." onRetry={() => void loadSessions()} />;
 
   return (
     <AttendanceShell
@@ -1727,21 +1727,15 @@ const StudentAttendanceView: React.FC = () => {
                 </div>
               ) : scanning ? (
                 <div className="attendance-scanner">
-                  <Scanner
-                    onScan={(result) => {
-                      const rawValue = result?.[0]?.rawValue;
-                      if (rawValue) void handleScan(rawValue);
-                    }}
-                    onError={(scanErr) => {
+                  <StudentQrScanner
+                    onCode={(rawValue) => { void handleScan(rawValue); }}
+                    onError={(message) => {
+                      setScanning(false);
                       setScanMessage({
                         type: 'error',
-                        text: scanErr instanceof Error ? scanErr.message : 'Camera scan failed.',
+                        text: message,
                       });
                     }}
-                    paused={scanInFlightRef.current}
-                    scanDelay={100}
-                    sound
-                    formats={['qr_code']}
                   />
                   <Button variant="destructive" fullWidth onClick={() => setScanning(false)}>
                     Cancel Scan

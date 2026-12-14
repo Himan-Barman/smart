@@ -803,8 +803,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           startTime: new Date().toTimeString().slice(0, 5),
           duration: 50,
           currentQR: qr,
-          qrExpiresAt: new Date(Date.now() + (payload.qrIntervalSeconds ?? 10) * 1000).toISOString(),
-          qrIntervalSeconds: payload.qrIntervalSeconds ?? 10,
+          qrExpiresAt: new Date(Date.now() + (payload.qrIntervalSeconds ?? 20) * 1000).toISOString(),
+          qrIntervalSeconds: payload.qrIntervalSeconds ?? 20,
           qrHistory: [qr],
           attendees: [],
           isActive: true,
@@ -855,7 +855,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         const next: AttendanceSession = {
           ...attendanceSession,
           currentQR: qr,
-          qrExpiresAt: new Date(Date.now() + (attendanceSession.qrIntervalSeconds ?? 10) * 1000).toISOString(),
+          qrExpiresAt: new Date(Date.now() + (attendanceSession.qrIntervalSeconds ?? 20) * 1000).toISOString(),
           qrHistory: [...(attendanceSession.qrHistory ?? []), qr],
         };
         setAttendanceSession(next);

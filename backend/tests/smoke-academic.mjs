@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { signAccessToken } from './dist/lib/jwt.js';
+import { createAttendanceQr } from './dist/lib/attendance-qr.js';
 
 const prisma = new PrismaClient();
 const base = 'http://127.0.0.1:4000/api/v1';
@@ -132,6 +133,8 @@ try {
     const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
     const currentSlot = await prisma.scheduleSlot.create({ data: { id: `smoke-att-now-${unique}`, day: classDay.toUpperCase(), startTime: hhmm(minuteOfDay), endTime: hhmm(minuteOfDay + 3), subject: 'Algorithms', courseCode: 'CS302', faculty: visitingTeacher.id, facultyId: visitingTeacher.id, room: 'A102', type: 'LECTURE', department: cse.name, semester: 4, course: cse.course } });
     const firstStart = (await call('/attendance/session/start', { actor: visitingTeacher, method: 'POST', body: { scheduleId: currentSlot.id, mode: 'qr' }, expected: 201 })).data;
+    assert(firstStart.currentQR.length <= 40);
+    assert.equal((await call(`/attendance/session/${firstStart.id}/mark`, { actor: student, method: 'POST', body: { qrCode: firstStart.currentQR }, expected: 200 })).data.attendee.status, 'present');
     const retryStart = (await call('/attendance/session/start', { actor: visitingTeacher, method: 'POST', body: { scheduleId: currentSlot.id, mode: 'qr' }, expected: 200 })).data;
     assert.equal(retryStart.id, firstStart.id);
     await call('/attendance/session/start', { actor: visitingTeacher, method: 'POST', body: { scheduleId: currentSlot.id, mode: 'manual' }, expected: 409 });
@@ -140,8 +143,8 @@ try {
 
   const studentTwo = await createUser(`smoke-peer-${unique}`, 'STUDENT', cse.name, 4);
   const attendanceId = randomUUID();
-  const liveQr = `SMARTCAMPUS|ATT|${attendanceId}|${Date.now()}|${randomUUID()}`;
-  await prisma.attendanceSession.create({ data: { id: attendanceId, courseName: 'Data Structures', courseCode: 'CS301', faculty: visitingTeacher.id, facultyId: visitingTeacher.id, department: cse.name, semester: 4, course: cse.course, mode: 'QR', date: new Date(), startTime: '09:00', currentQR: liveQr, qrHistory: liveQr, qrExpiresAt: new Date(Date.now() + 10_000), isActive: true, room: 'A101', startedById: visitingTeacher.id } });
+  const liveQr = createAttendanceQr();
+  await prisma.attendanceSession.create({ data: { id: attendanceId, courseName: 'Data Structures', courseCode: 'CS301', faculty: visitingTeacher.id, facultyId: visitingTeacher.id, department: cse.name, semester: 4, course: cse.course, mode: 'QR', date: new Date(), startTime: '09:00', currentQR: liveQr, qrHistory: liveQr, qrExpiresAt: new Date(Date.now() + 20_000), qrIntervalSeconds: 20, isActive: true, room: 'A101', startedById: visitingTeacher.id } });
   const lateStudent = await createUser(`smoke-late-${unique}`, 'STUDENT', cse.name, 4);
   await call(`/attendance/session/${attendanceId}/mark`, { actor: lateStudent, method: 'POST', body: { qrCode: liveQr }, expected: 403 });
   const studentBootstrap = (await call('/app/bootstrap', { actor: student, expected: 200 })).data;

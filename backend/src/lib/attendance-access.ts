@@ -3,7 +3,7 @@ import { departmentAliasesFor, departmentsMatch, normalizeDepartmentKey } from '
 import { mapper } from './mappers.js';
 import { prisma } from './prisma.js';
 
-export const QR_TTL_MS = 10_000;
+export const QR_TTL_MS = 20_000;
 export const QR_INTERVAL_OPTIONS = [10, 15, 20, 30] as const;
 
 export const attendanceSessionScheduledEnd = async (
